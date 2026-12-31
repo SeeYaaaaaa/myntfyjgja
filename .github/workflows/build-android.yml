@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       vercel_api_base_url:
-        description: https://mynotify-jogja.vercel.app
+        description: 'URL Vercel Anda (contoh: https://mynotify-jogja.vercel.app)'
         required: false
         default: ''
   push:
