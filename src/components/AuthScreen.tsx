@@ -124,6 +124,58 @@ export function AuthScreen({
     return () => window.clearInterval(timer);
   }, [resendCooldown]);
 
+  const finalizeVerifiedUser = (uid: string, name: string, email: string) => {
+    registerVerifiedUserRecord(uid, name, email);
+    onAuthVerified?.();
+    setRegName('');
+    setRegEmail('');
+    setRegPassword('');
+    setVerifyModalError(null);
+    setVerifyStep('done');
+    onToast('Email berhasil diverifikasi! Akun Anda telah terdaftar.', 'success');
+  };
+
+  // Auto-detect email verification in realtime while the modal is open or when returning from email app
+  useEffect(() => {
+    if (!verifyModalOpen || verifyStep !== 'verify' || !pendingReg) return;
+    let cancelled = false;
+    let checking = false;
+
+    const checkQuietly = async () => {
+      if (cancelled || checking || document.visibilityState !== 'visible') return;
+      checking = true;
+      try {
+        const refreshed = await reloadCurrentAuthUser();
+        if (!cancelled && refreshed?.emailVerified) {
+          finalizeVerifiedUser(
+            refreshed.uid,
+            pendingReg.name || refreshed.displayName || pendingReg.email.split('@')[0],
+            refreshed.email || pendingReg.email
+          );
+        }
+      } catch {
+        // Ignore transient network errors during background check
+      } finally {
+        checking = false;
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void checkQuietly();
+    }, 4000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void checkQuietly();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [verifyModalOpen, verifyStep, pendingReg]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -313,17 +365,11 @@ export function AuthScreen({
         return;
       }
 
-      registerVerifiedUserRecord(
+      finalizeVerifiedUser(
         refreshed.uid,
         pendingReg.name || refreshed.displayName || pendingReg.email.split('@')[0],
         refreshed.email || pendingReg.email
       );
-      onAuthVerified?.();
-      setRegName('');
-      setRegEmail('');
-      setRegPassword('');
-      setVerifyStep('done');
-      onToast('Email berhasil diverifikasi! Akun Anda telah terdaftar.', 'success');
     } catch (err) {
       const formatted = formatCloudAuthError(err);
       setVerifyModalError(formatted.message);
@@ -728,7 +774,7 @@ export function AuthScreen({
                     <span className="text-red-600 dark:text-red-400 break-all">{pendingReg?.email}</span>
                   </div>
                   <p className="text-[11px] opacity-80 leading-relaxed">
-                    Firebase mengirim <b>tautan verifikasi gratis</b> langsung ke kotak masuk email Anda. Buka email tersebut (cek juga folder <b>Spam / Promosi</b>), lalu klik tautan verifikasi.
+                    Firebase mengirim <b>tautan verifikasi asli</b> langsung ke kotak masuk email Anda (bukan OTP demo). Buka email tersebut (cek juga folder <b>Spam / Promosi</b>), lalu klik tautannya — status akan terdeteksi otomatis secara realtime.
                   </p>
                   <div className="pt-1 flex justify-end">
                     <button

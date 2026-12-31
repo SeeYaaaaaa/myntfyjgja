@@ -26,6 +26,7 @@ import {
   handleFirestoreError,
   signInWithGoogle,
   signOutCloud,
+  withTimeout,
 } from '../firebase';
 import type {
   ChatRoom,
@@ -231,6 +232,7 @@ function reportSnapshotError(
 }
 
 let cachedSync: CloudWorkspaceSync | null = null;
+let workspaceExistsConfirmed = false;
 
 export function getCloudSyncClient(): CloudWorkspaceSync {
   if (cachedSync) return cachedSync;
@@ -257,57 +259,29 @@ export function getCloudSyncClient(): CloudWorkspaceSync {
 
       const wsPath = `workspaces/${DEFAULT_WORKSPACE_ID}`;
       const wsRef = doc(db, 'workspaces', DEFAULT_WORKSPACE_ID);
-      try {
-        const wsSnap = await getDoc(wsRef);
-        if (!wsSnap.exists()) {
-          await setDoc(wsRef, {
-            name: 'Lionparcel Jogjakarta',
-            ownerId: fbUser.uid,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+      if (!workspaceExistsConfirmed) {
+        try {
+          const wsSnap = await withTimeout(getDoc(wsRef), 10_000, 'cloud/timeout');
+          if (!wsSnap.exists()) {
+            await withTimeout(
+              setDoc(wsRef, {
+                name: 'Lionparcel Jogjakarta',
+                ownerId: fbUser.uid,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              }),
+              10_000,
+              'cloud/timeout'
+            );
+          }
+          workspaceExistsConfirmed = true;
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, wsPath);
         }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, wsPath);
       }
 
       const memberPath = `${wsPath}/members/${fbUser.uid}`;
       const memberRef = doc(db, 'workspaces', DEFAULT_WORKSPACE_ID, 'members', fbUser.uid);
-      try {
-        const existingMember = await getDoc(memberRef);
-        const displayName = clampStr(
-          appUser?.name || fbUser.displayName || 'Anggota',
-          100
-        );
-        const position = clampStr(appUser?.position || '', 100);
-        const dept = clampStr(appUser?.dept || 'Lionparcel Jogjakarta', 100);
-
-        if (!existingMember.exists()) {
-          await setDoc(memberRef, {
-            ownerId: fbUser.uid,
-            displayName,
-            role: mapDisplayRole(appUser, fbUser),
-            position,
-            dept,
-            online: true,
-            lastSeenMs: Date.now(),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await updateDoc(memberRef, {
-            displayName,
-            position,
-            dept,
-            online: true,
-            lastSeenMs: Date.now(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, memberPath);
-      }
-
-      // Isolate PII into member_private (readable only by owner or admin)
       const privatePath = `${wsPath}/member_private/${fbUser.uid}`;
       const privateRef = doc(
         db,
@@ -316,28 +290,83 @@ export function getCloudSyncClient(): CloudWorkspaceSync {
         'member_private',
         fbUser.uid
       );
-      try {
-        const payload = {
-          ownerId: fbUser.uid,
-          email: clampStr(fbUser.email || appUser?.email || '', 160),
-          phone: clampStr(appUser?.phone || '', 32),
-          workId: clampStr(appUser?.workId || '', 40),
-          updatedAt: serverTimestamp(),
-        };
-        const existingPriv = await getDoc(privateRef);
-        if (!existingPriv.exists()) {
-          await setDoc(privateRef, payload);
-        } else {
-          await updateDoc(privateRef, {
-            email: payload.email,
-            phone: payload.phone,
-            workId: payload.workId,
-            updatedAt: serverTimestamp(),
-          });
+
+      const displayName = clampStr(
+        appUser?.name || fbUser.displayName || 'Anggota',
+        100
+      );
+      const position = clampStr(appUser?.position || '', 100);
+      const dept = clampStr(appUser?.dept || 'Lionparcel Jogjakarta', 100);
+
+      const syncPublicMember = async () => {
+        try {
+          const existingMember = await withTimeout(getDoc(memberRef), 10_000, 'cloud/timeout');
+          if (!existingMember.exists()) {
+            await withTimeout(
+              setDoc(memberRef, {
+                ownerId: fbUser.uid,
+                displayName,
+                role: mapDisplayRole(appUser, fbUser),
+                position,
+                dept,
+                online: true,
+                lastSeenMs: Date.now(),
+                updatedAt: serverTimestamp(),
+              }),
+              10_000,
+              'cloud/timeout'
+            );
+          } else {
+            await withTimeout(
+              updateDoc(memberRef, {
+                displayName,
+                position,
+                dept,
+                online: true,
+                lastSeenMs: Date.now(),
+                updatedAt: serverTimestamp(),
+              }),
+              10_000,
+              'cloud/timeout'
+            );
+          }
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, memberPath);
         }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, privatePath);
-      }
+      };
+
+      // Isolate PII into member_private in the background so slow reads never block realtime chat
+      const syncPrivateMember = async () => {
+        try {
+          const payload = {
+            ownerId: fbUser.uid,
+            email: clampStr(fbUser.email || appUser?.email || '', 160),
+            phone: clampStr(appUser?.phone || '', 32),
+            workId: clampStr(appUser?.workId || '', 40),
+            updatedAt: serverTimestamp(),
+          };
+          const existingPriv = await withTimeout(getDoc(privateRef), 10_000, 'cloud/timeout');
+          if (!existingPriv.exists()) {
+            await withTimeout(setDoc(privateRef, payload), 10_000, 'cloud/timeout');
+          } else {
+            await withTimeout(
+              updateDoc(privateRef, {
+                email: payload.email,
+                phone: payload.phone,
+                workId: payload.workId,
+                updatedAt: serverTimestamp(),
+              }),
+              10_000,
+              'cloud/timeout'
+            );
+          }
+        } catch (err) {
+          console.warn(`Non-blocking member_private sync warning (${privatePath}):`, err);
+        }
+      };
+
+      await syncPublicMember();
+      void syncPrivateMember();
     },
 
     syncMemberPresence: async (appUser, online) => {

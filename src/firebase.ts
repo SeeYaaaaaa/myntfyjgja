@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { initializeApp, getApps } from 'firebase/app';
 import {
   GoogleAuthProvider,
@@ -16,13 +17,51 @@ import {
   doc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
+  memoryLocalCache,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 
+function createOptimizedFirestore(): Firestore {
+  const databaseId = firebaseConfig.firestoreDatabaseId;
+  // Auto-detect long polling avoids WebChannel hangs on Android/iOS WebViews and cellular NATs
+  if (typeof window !== 'undefined') {
+    try {
+      return initializeFirestore(
+        app,
+        {
+          experimentalAutoDetectLongPolling: true,
+          localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+          }),
+        },
+        databaseId
+      );
+    } catch {
+      try {
+        return initializeFirestore(
+          app,
+          {
+            experimentalAutoDetectLongPolling: true,
+            localCache: memoryLocalCache(),
+          },
+          databaseId
+        );
+      } catch {
+        // Firestore instance already initialized (e.g., module reload)
+      }
+    }
+  }
+  return getFirestore(app, databaseId);
+}
+
 // CRITICAL: Pass firestoreDatabaseId explicitly so Enterprise database resolves properly
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = createOptimizedFirestore();
 export const auth = getAuth(app);
 if (typeof window !== 'undefined') {
   void setPersistence(auth, browserLocalPersistence).catch(() => {
@@ -84,21 +123,44 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  timeoutCode = 'auth/timeout'
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        Object.assign(new Error(`Koneksi ke server melebihi batas waktu (${Math.round(ms / 1000)} detik).`), {
+          code: timeoutCode,
+        })
+      );
+    }, ms);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
 let connectionTested = false;
 
 export async function testConnection(): Promise<boolean> {
   if (connectionTested) return true;
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await withTimeout(getDocFromServer(doc(db, 'test', 'connection')), 8_000, 'firestore/timeout');
     connectionTested = true;
     return true;
   } catch (error) {
     if (
       error instanceof Error &&
-      error.message.includes('the client is offline')
+      (error.message.includes('the client is offline') ||
+        (error as { code?: string }).code === 'firestore/timeout')
     ) {
       if (typeof navigator === 'undefined' || navigator.onLine) {
-        console.error('Please check your Firebase configuration.');
+        console.warn('Firestore connection check deferred (slow/offline network).');
       }
       return false;
     }
@@ -109,8 +171,18 @@ export async function testConnection(): Promise<boolean> {
 }
 
 export async function signInWithGoogle() {
+  if (
+    typeof Capacitor !== 'undefined' &&
+    typeof Capacitor.isNativePlatform === 'function' &&
+    Capacitor.isNativePlatform()
+  ) {
+    throw Object.assign(
+      new Error('Login popup Google tidak didukung di WebView aplikasi HP.'),
+      { code: 'auth/native-popup-unsupported' }
+    );
+  }
   googleProvider.setCustomParameters({ prompt: 'select_account' });
-  return signInWithPopup(auth, googleProvider);
+  return withTimeout(signInWithPopup(auth, googleProvider), 25_000, 'auth/timeout');
 }
 
 export async function registerWithEmail(
@@ -145,11 +217,19 @@ export async function reloadCurrentAuthUser() {
 }
 
 export async function signInWithEmail(email: string, password: string) {
-  return signInWithEmailAndPassword(auth, email.trim(), password);
+  return withTimeout(
+    signInWithEmailAndPassword(auth, email.trim(), password),
+    15_000,
+    'auth/timeout'
+  );
 }
 
 export async function sendPasswordReset(email: string) {
-  return sendPasswordResetEmail(auth, email.trim());
+  return withTimeout(
+    sendPasswordResetEmail(auth, email.trim()),
+    15_000,
+    'auth/timeout'
+  );
 }
 
 export function formatCloudAuthError(error: unknown): {
@@ -254,6 +334,30 @@ export function formatCloudAuthError(error: unknown): {
       cancelled: false,
       code,
       message: 'Sesi pendaftaran tidak ditemukan. Silakan daftar ulang atau masuk.',
+    };
+  }
+  if (code === 'auth/native-popup-unsupported' || code === 'auth/operation-not-supported-in-this-environment') {
+    return {
+      cancelled: false,
+      code,
+      message:
+        'Di aplikasi HP (APK/IPA), silakan hubungkan Cloud dengan login Email & Password terdaftar agar koneksi cepat dan stabil.',
+    };
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return {
+      cancelled: false,
+      code,
+      message:
+        'Penyimpanan sesi browser diblokir. Aktifkan cookie/storage di pengaturan perangkat lalu coba lagi.',
+    };
+  }
+  if (code === 'auth/timeout' || code === 'cloud/timeout') {
+    return {
+      cancelled: false,
+      code,
+      message:
+        'Koneksi ke Cloud terlalu lama (timeout). Periksa sinyal internet atau login ulang dengan Email & Password.',
     };
   }
   if (code === 'auth/network-request-failed') {

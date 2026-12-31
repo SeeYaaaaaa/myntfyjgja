@@ -339,20 +339,23 @@ export default function App() {
           const lower = raw.toLowerCase();
           const isQuota = lower.includes('quota');
           const isPermission = lower.includes('permission');
+          const isTimeout = lower.includes('timeout') || lower.includes('batas waktu');
 
           if (!isQuota && !isPermission && !isRetry && !retriedOnce) {
             retriedOnce = true;
             retryTimer = window.setTimeout(() => {
               if (active) bootstrapCloud(true);
-            }, 3000);
+            }, 2500);
             return;
           }
 
           const friendly = isQuota
             ? 'Kuota Firestore harian tercapai. Coba lagi nanti.'
             : isPermission
-              ? 'Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Google.'
-              : 'Gagal menyiapkan koneksi cloud. Coba hubungkan ulang Google.';
+              ? 'Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Anda.'
+              : isTimeout
+                ? 'Koneksi ke Cloud lambat (timeout). Periksa sinyal internet dan aplikasi akan mencoba menyambung ulang otomatis.'
+                : 'Gagal menyiapkan koneksi cloud. Coba hubungkan ulang akun Anda.';
           setCloudError(friendly);
           showToast(friendly, 'error');
         });

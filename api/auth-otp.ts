@@ -109,9 +109,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       secret: signingSecret,
     });
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
     try {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           Authorization: `Bearer ${resendApiKey}`,
           'Content-Type': 'application/json',
@@ -132,11 +135,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         } catch {
           detail = '';
         }
-        sendJson(res, 502, {
-          code: 'EMAIL_SEND_FAILED',
-          error: detail
-            ? `Gagal mengirim email OTP: ${detail}`
-            : `Server email menolak pengiriman OTP (status ${response.status}).`,
+        const lowerDetail = detail.toLowerCase();
+        const isSandboxBlock =
+          response.status === 403 &&
+          (lowerDetail.includes('testing emails') || lowerDetail.includes('verify a domain'));
+        sendJson(res, isSandboxBlock ? 403 : 502, {
+          code: isSandboxBlock ? 'EMAIL_DOMAIN_NOT_VERIFIED' : 'EMAIL_SEND_FAILED',
+          error: isSandboxBlock
+            ? 'Pengirim Resend masih mode sandbox (onboarding@resend.dev), sehingga hanya bisa mengirim ke email pemilik akun Resend. Verifikasi domain di Resend atau gunakan link verifikasi email Firebase yang gratis untuk semua email.'
+            : detail
+              ? `Gagal mengirim email OTP: ${detail}`
+              : `Server email menolak pengiriman OTP (status ${response.status}).`,
         });
         return;
       }
@@ -147,10 +156,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         expiresAt,
       });
     } catch (err) {
+      const msg =
+        err instanceof Error && err.name === 'AbortError'
+          ? 'Waktu pengiriman email OTP habis (10 detik). Coba lagi.'
+          : err instanceof Error
+            ? err.message
+            : 'Gagal menghubungi server email OTP.';
       sendJson(res, 502, {
         code: 'EMAIL_SEND_FAILED',
-        error: err instanceof Error ? err.message : 'Gagal menghubungi server email OTP.',
+        error: msg,
       });
+    } finally {
+      clearTimeout(timeout);
     }
     return;
   }

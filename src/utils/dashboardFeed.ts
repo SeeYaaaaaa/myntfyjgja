@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { resolveApiUrl } from './apiBase';
 import type {
   DashboardFeedSnapshot,
   DashboardKpiCard,
@@ -333,8 +334,7 @@ export function exportDashboardFeedXlsx(
 export async function fetchDashboardFeedFromLink(
   url: string
 ): Promise<DashboardFeedSnapshot> {
-  const apiBase = (import.meta.env?.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
-  const response = await fetch(`${apiBase}/api/dashboard-feed`, {
+  const response = await fetch(resolveApiUrl('/api/dashboard-feed'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url }),

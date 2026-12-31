@@ -218,10 +218,6 @@ export function extractHistoryItems(chat: ChatRoom | null | undefined): HistoryI
   return items.reverse();
 }
 
-export function generateOtpCode(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
-}
-
 export function sanitizeOtpInput(raw: string): string {
   return raw.replace(/\D/g, '').slice(0, 6);
 }
