@@ -2,9 +2,9 @@ name: Build Android APK (Capacitor)
 
 on:
   push:
-branches:
-- main
-workflow_dispatch:
+    branches:
+      - main
+  workflow_dispatch:
     inputs:
       vercel_api_base_url:
         description: 'URL Vercel Anda (contoh: https://mynotify-jogja.vercel.app)'
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-  - name: Checkout repository
+      - name: Checkout repository
     uses: actions/checkout@v4
 
   - name: Setup Node.js 22
@@ -39,9 +39,9 @@ jobs:
     run: npm install
 
   - name: Build web app (Vite)
-    env:
-      VITE_API_BASE_URL: \${{ github.event.inputs.vercel_api_base_url || secrets.VITE_API_BASE_URL }}
-    run: npm run build
+        env:
+          VITE_API_BASE_URL: ${{ github.event.inputs.vercel_api_base_url || secrets.VITE_API_BASE_URL }}
+        run: npm run build
 
   - name: Sync Capacitor Android project
     run: npx cap sync android
