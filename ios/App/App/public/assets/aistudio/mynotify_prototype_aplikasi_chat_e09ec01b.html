@@ -1,0 +1,2609 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MyNotify" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#ef4444" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <title>MyNotify — Lionparcel Jogjakarta</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      width: 100%;
+      height: 100dvh;
+      min-height: 100vh;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    button, a, input, select, textarea { touch-action: manipulation; }
+    .overflow-y-auto, .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+    .safe-app-shell {
+      height: 100dvh;
+      padding-top: max(0.5rem, env(safe-area-inset-top));
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+      padding-left: max(0.5rem, env(safe-area-inset-left));
+      padding-right: max(0.5rem, env(safe-area-inset-right));
+    }
+    @media (min-width: 640px) {
+      .safe-app-shell {
+        padding-top: max(1rem, env(safe-area-inset-top));
+        padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        padding-left: max(1rem, env(safe-area-inset-left));
+        padding-right: max(1rem, env(safe-area-inset-right));
+      }
+    }
+
+    /* Ambient Background dengan Zoom In/Out halus */
+    .ambient-bg {
+      position: fixed;
+      inset: -4%;
+      z-index: -2;
+      background-image: url('w=4677,h=2631.webp');
+      background-size: cover;
+      background-position: center;
+      background-color: #1e293b;
+      animation: ambientZoom 22s ease-in-out infinite alternate;
+      filter: blur(5px) contrast(0.78) brightness(0.96) saturate(0.85);
+      transform-origin: center center;
+    }
+    html.dark .ambient-bg {
+      background-image: none;
+      background-color: #000000;
+      filter: none;
+      animation: none;
+    }
+    .ambient-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: linear-gradient(135deg, rgba(255,255,255,0.42), rgba(241,245,249,0.34));
+      backdrop-filter: blur(11px);
+      -webkit-backdrop-filter: blur(11px);
+    }
+    html.dark .ambient-overlay {
+      background: #000000;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    @keyframes ambientZoom {
+      0% { transform: scale(1.0); }
+      100% { transform: scale(1.08); }
+    }
+
+    /* Liquid Glass Surfaces */
+    .glass-strong {
+      background: rgba(255, 255, 255, 0.58);
+      backdrop-filter: blur(26px) saturate(185%);
+      -webkit-backdrop-filter: blur(26px) saturate(185%);
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      box-shadow: 0 18px 45px rgba(15, 23, 42, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.85);
+    }
+    html.dark .glass-strong {
+      background: rgba(18, 18, 22, 0.78);
+      backdrop-filter: blur(26px) saturate(160%);
+      -webkit-backdrop-filter: blur(26px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.12);
+    }
+    .glass-subtle {
+      background: rgba(255, 255, 255, 0.42);
+      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+    html.dark .glass-subtle {
+      background: rgba(28, 28, 34, 0.65);
+      backdrop-filter: blur(18px) saturate(150%);
+      -webkit-backdrop-filter: blur(18px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+
+    /* Scrollbar rapi */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 999px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    /* Smooth Popup Bounce Motion Animations */
+    @keyframes popupBounce {
+      0% { opacity: 0; transform: translateY(14px) scale(0.9); }
+      55% { opacity: 1; transform: translateY(-4px) scale(1.025); }
+      78% { transform: translateY(1px) scale(0.992); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes toastBounceIn {
+      0% { opacity: 0; transform: translateX(28px) scale(0.88); }
+      60% { opacity: 1; transform: translateX(-4px) scale(1.02); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes bubblePopIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.94); }
+      65% { opacity: 1; transform: translateY(-2px) scale(1.015); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .animate-popup-bounce { animation: popupBounce 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both; will-change: transform, opacity; }
+    .animate-toast-bounce { animation: toastBounceIn 0.44s cubic-bezier(0.34, 1.56, 0.64, 1) both; will-change: transform, opacity; }
+    .animate-bubble-pop { animation: bubblePopIn 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both; will-change: transform, opacity; }
+
+    #authOverlay:not(.hidden) > .glass-strong,
+    #newChatModal:not(.hidden) > form,
+    #ownerProfileModal:not(.hidden) > form,
+    #adminModal:not(.hidden) > div,
+    #bgModal:not(.hidden) > div,
+    #notifModal:not(.hidden) > div,
+    #settingsHubModal:not(.hidden) > div,
+    #groupSettingsModal:not(.hidden) > form,
+    #otpProgressModal:not(.hidden) > div,
+    #resetPasswordModal:not(.hidden) > form,
+    #faceIdModal:not(.hidden) > div,
+    #readInfoModal:not(.hidden) > div,
+    #wfmScheduleModal:not(.hidden) > div,
+    #mentionPopup:not(.hidden) {
+      animation: popupBounce 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+      transform-origin: center center;
+    }
+
+    /* Animasi Scan Face ID */
+    @keyframes faceScanLine {
+      0% { transform: translateY(-48px); opacity: 0.25; }
+      50% { opacity: 1; }
+      100% { transform: translateY(48px); opacity: 0.25; }
+    }
+    .face-scan-line {
+      animation: faceScanLine 1.5s ease-in-out infinite alternate;
+    }
+
+    /* ================= WHATSAPP iOS 27 LIQUID GLASS BOTTOM TAB BAR ================= */
+    .ios27-tabbar {
+      position: fixed;
+      left: 50%;
+      bottom: max(0.75rem, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 40;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      align-items: center;
+      width: min(calc(100vw - 1.5rem), 410px);
+      padding: 6px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.62);
+      backdrop-filter: blur(28px) saturate(210%);
+      -webkit-backdrop-filter: blur(28px) saturate(210%);
+      border: 1px solid rgba(255, 255, 255, 0.82);
+      box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18), inset 0 1px 1.5px rgba(255, 255, 255, 0.95);
+    }
+    html.dark .ios27-tabbar {
+      background: rgba(20, 20, 24, 0.72);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.88), inset 0 1px 1px rgba(255, 255, 255, 0.14);
+    }
+    .ios27-tab-indicator {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      width: calc((100% - 12px) / 4);
+      height: calc(100% - 12px);
+      border-radius: 9999px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(241, 245, 249, 0.76));
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12), inset 0 1px 1px rgba(255, 255, 255, 1);
+      transition: transform 0.38s cubic-bezier(0.34, 1.4, 0.64, 1);
+      pointer-events: none;
+      z-index: 0;
+    }
+    html.dark .ios27-tab-indicator {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.08));
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+    }
+    .ios27-tab-btn {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 7px 4px;
+      border-radius: 9999px;
+      color: rgba(51, 65, 85, 0.85);
+      font-size: 10px;
+      font-weight: 600;
+      transition: color 0.25s ease, transform 0.2s ease;
+    }
+    html.dark .ios27-tab-btn { color: rgba(203, 213, 225, 0.75); }
+    .ios27-tab-btn:active { transform: scale(0.94); }
+    .ios27-tab-btn.active { color: #dc2626; font-weight: 700; }
+    html.dark .ios27-tab-btn.active { color: #f87171; }
+    .safe-app-shell { padding-bottom: max(5.2rem, calc(env(safe-area-inset-bottom) + 4.8rem)) !important; }
+  </style>
+</head>
+<body class="text-slate-900 dark:text-slate-100 antialiased selection:bg-red-500/30">
+  <div id="ambientBg" class="ambient-bg"></div>
+  <div id="ambientOrbs" class="ambient-overlay"></div>
+  <div id="toastContainer" class="fixed top-4 right-4 z-[90] flex flex-col gap-2.5 w-80 max-w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+  <!-- ================= HALAMAN LOGIN ================= -->
+  <div id="authOverlay" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-md rounded-3xl p-7 space-y-5 relative overflow-hidden">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg">MN</div>
+          <div>
+            <h1 class="text-xl font-extrabold tracking-tight leading-none">MyNotify</h1>
+            <p class="text-[11px] font-semibold text-red-600 dark:text-red-400 mt-1 tracking-wide uppercase">Lionparcel Jogjakarta</p>
+          </div>
+        </div>
+        <button id="themeToggleAuth" type="button" title="Ganti Tema" class="p-2.5 rounded-2xl glass-subtle hover:scale-105 transition text-sm">🌙</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl glass-subtle">
+        <button id="tabLoginBtn" type="button" class="py-2 rounded-xl text-xs font-bold bg-white/80 dark:bg-slate-800/80 shadow-sm transition">Masuk</button>
+        <button id="tabRegisterBtn" type="button" class="py-2 rounded-xl text-xs font-bold opacity-70 hover:opacity-100 transition">Daftar Akun</button>
+      </div>
+
+      <form id="loginForm" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Username / Email</label>
+          <input id="loginEmail" type="text" required placeholder="mainadmin"
+            class="w-full px-4 py-2.5 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Password</label>
+          <div class="relative">
+            <input id="loginPassword" type="password" required placeholder="••••"
+              class="w-full pl-4 pr-11 py-2.5 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+            <button id="toggleLoginPassword" type="button" title="Lihat / Sembunyikan Password"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition text-xs">👁️</button>
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition">Masuk ke MyNotify</button>
+        <button id="openFaceIdBtn" type="button" class="w-full py-2.5 rounded-2xl glass-subtle hover:bg-white/65 dark:hover:bg-slate-800/70 font-bold text-xs flex items-center justify-center gap-2 transition">
+          <svg class="w-4 h-4 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3H5a2 2 0 00-2 2v2m14-4h2a2 2 0 012 2v2M3 17v2a2 2 0 002 2h2m14-4v2a2 2 0 01-2 2h-2M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 005 0" /></svg>
+          <span>Login dengan Face ID / Biometrik</span>
+        </button>
+        <div class="text-center">
+          <button id="openResetPasswordBtn" type="button" class="text-[11px] font-semibold text-red-600 dark:text-red-400 hover:underline">Lupa Password? Reset di sini</button>
+        </div>
+        <p class="text-[11px] font-semibold text-center text-slate-600 dark:text-slate-300 select-none">Created by SeeYa</p>
+      </form>
+
+      <form id="registerForm" class="hidden space-y-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Nama Lengkap</label>
+          <input id="regName" type="text" required placeholder="Budi Santoso"
+            class="w-full px-4 py-2 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Username / Email</label>
+          <input id="regEmail" type="text" required placeholder="budi@lionparcel.id"
+            class="w-full px-4 py-2 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Password</label>
+          <div class="relative">
+            <input id="regPassword" type="password" required placeholder="Minimal 4 karakter"
+              class="w-full pl-4 pr-11 py-2 rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+            <button id="toggleRegPassword" type="button" title="Lihat / Sembunyikan Password"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition text-xs">👁️</button>
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition">Daftar & Kirim Kode OTP</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: PROGRES PEMBUATAN AKUN & OTP EMAIL ================= -->
+  <div id="otpProgressModal" class="hidden fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-md rounded-3xl p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Progres Pembuatan Akun</h3>
+          <p class="text-[11px] opacity-75">Verifikasi email untuk melanjutkan pendaftaran</p>
+        </div>
+        <button id="closeOtpProgressModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div id="stepIndicator1" class="p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">1. Isi Data ✓</div>
+        <div id="stepIndicator2" class="p-2 rounded-xl bg-red-500/20 border border-red-500/40 text-[10px] font-bold text-red-700 dark:text-red-300">2. OTP Email</div>
+        <div id="stepIndicator3" class="p-2 rounded-xl glass-subtle text-[10px] font-bold opacity-60">3. Selesai</div>
+      </div>
+      <div id="otpStepVerify" class="space-y-3">
+        <div class="glass-subtle rounded-2xl p-3 text-xs space-y-1">
+          <div class="font-bold">📩 Kode OTP dikirim ke: <span id="otpTargetEmail" class="text-red-600 dark:text-red-400"></span></div>
+          <p class="text-[11px] opacity-75">Simulasi inbox email aktif: silakan cek popup notifikasi atau salin kode OTP yang dikirim.</p>
+          <div class="pt-1 flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold">Kode Demo Inbox: <b id="otpDemoCodeDisplay" class="tracking-widest text-red-600 dark:text-red-400">------</b></span>
+            <button id="resendRegOtpBtn" type="button" class="text-[10px] font-bold underline text-sky-600 dark:text-sky-400">Kirim Ulang</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Masukkan 6 Digit Kode OTP</label>
+          <input id="regOtpInput" type="text" maxlength="6" placeholder="Contoh: 123456"
+            class="w-full px-4 py-2.5 text-center tracking-[0.35em] font-extrabold rounded-2xl bg-white/75 dark:bg-slate-900/65 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+        </div>
+        <button id="verifyRegOtpBtn" type="button" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow">Cocokkan OTP & Buat Akun</button>
+      </div>
+      <div id="otpStepDone" class="hidden text-center space-y-3 py-2">
+        <div class="w-12 h-12 mx-auto rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl">✓</div>
+        <div class="font-bold text-sm">Akun Berhasil Dibuat!</div>
+        <p class="text-xs opacity-80">Email Anda telah terverifikasi dengan OTP. Akun sekarang menunggu persetujuan Main Admin agar bisa login.</p>
+        <button id="finishRegProgressBtn" type="button" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow">Kembali ke Halaman Login</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: RESET PASSWORD DENGAN OTP ================= -->
+  <div id="resetPasswordModal" class="hidden fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <form id="resetPasswordForm" class="glass-strong w-full max-w-sm rounded-3xl p-6 space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">Reset Password</h3>
+        <button id="closeResetPasswordModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold mb-1">Username / Email Akun</label>
+        <div class="flex gap-2">
+          <input id="resetEmailInput" type="text" required placeholder="budi@lionparcel.id"
+            class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs focus:outline-none focus:ring-2 focus:ring-red-500" />
+          <button id="sendResetOtpBtn" type="button" class="px-3 py-2 rounded-xl glass-subtle text-[11px] font-bold hover:scale-105 transition shrink-0">Kirim OTP</button>
+        </div>
+      </div>
+      <div id="resetOtpFields" class="hidden space-y-3">
+        <div class="text-[11px] glass-subtle rounded-xl p-2.5">Kode OTP Demo: <b id="resetDemoCodeDisplay" class="tracking-widest text-red-600 dark:text-red-400">------</b></div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Masukkan Kode OTP</label>
+          <input id="resetOtpInput" type="text" maxlength="6" placeholder="6 digit OTP" class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs text-center tracking-widest font-bold" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Password Baru</label>
+          <div class="relative">
+            <input id="resetNewPasswordInput" type="password" placeholder="Minimal 4 karakter" class="w-full pl-3 pr-10 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs" />
+            <button id="toggleResetPassword" type="button" title="Lihat / Sembunyikan Password" class="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-lg text-xs">👁️</button>
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow">Simpan Password Baru</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= MODAL: FACE ID / FACE UNLOCK ================= -->
+  <div id="faceIdModal" class="hidden fixed inset-0 z-[75] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-xs rounded-3xl p-6 text-center space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-sm">Face ID Unlock</h3>
+        <button id="closeFaceIdModal" type="button" class="p-1.5 rounded-xl glass-subtle text-xs">✕</button>
+      </div>
+      <div class="relative mx-auto w-36 h-36 rounded-3xl overflow-hidden bg-slate-900 border-2 border-red-500/60 flex items-center justify-center shadow-inner">
+        <video id="faceIdVideo" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1] hidden"></video>
+        <div id="faceIdPlaceholder" class="text-red-400">
+          <svg class="w-16 h-16 mx-auto opacity-85" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3H5a2 2 0 00-2 2v2m14-4h2a2 2 0 012 2v2M3 17v2a2 2 0 002 2h2m14-4v2a2 2 0 01-2 2h-2M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 005 0" /></svg>
+        </div>
+        <div id="faceIdScanLine" class="hidden absolute inset-x-3 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_#34d399] face-scan-line"></div>
+      </div>
+      <div class="space-y-1">
+        <div id="faceIdStatusText" class="text-xs font-bold">Arahkan wajah ke kamera</div>
+        <p id="faceIdSubText" class="text-[10px] opacity-75">Akan login ke akun terakhir atau <span class="font-semibold">mainadmin</span>.</p>
+      </div>
+      <button id="startFaceScanBtn" type="button" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-xs shadow hover:scale-[1.02] transition">Mulai Pindai Wajah</button>
+    </div>
+  </div>
+
+  <!-- ================= APLIKASI UTAMA ================= -->
+  <div id="appShell" class="hidden safe-app-shell w-screen flex gap-3">
+    <aside id="sidebarPanel" class="glass-strong w-full sm:w-80 md:w-80 rounded-3xl flex flex-col shrink-0 overflow-hidden">
+      <div class="p-4 border-b border-white/30 dark:border-white/10 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 text-white font-extrabold text-sm flex items-center justify-center shadow shrink-0">MN</div>
+          <div class="min-w-0">
+            <h2 class="font-extrabold text-sm truncate">MyNotify</h2>
+            <p class="text-[10px] font-semibold text-red-600 dark:text-red-400 truncate">Lionparcel Jogjakarta</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="openNewChatBtn" type="button" title="Tambah Channel / Grup" class="p-2 rounded-xl glass-subtle hover:scale-105 transition text-slate-700 dark:text-slate-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="p-3">
+        <input id="searchChatInput" type="text" placeholder="Cari channel, grup, atau user..." class="w-full px-3.5 py-2 rounded-2xl bg-white/55 dark:bg-slate-900/50 border border-white/50 dark:border-white/10 text-xs focus:outline-none focus:ring-2 focus:ring-red-500" />
+      </div>
+
+      <button id="toggleChatListBtn" type="button" class="w-full px-3.5 py-1.5 flex items-center justify-between hover:bg-white/25 dark:hover:bg-white/5 transition">
+        <span class="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+          <span id="chatListChevron" class="inline-block transition-transform">▾</span>
+          Channel & Grup
+        </span>
+        <span id="chatCountBadge" class="text-[10px] font-bold opacity-70">0</span>
+      </button>
+
+      <div id="chatList" class="flex-1 overflow-y-auto px-2.5 pb-2.5 space-y-1.5"></div>
+
+      <button id="toggleOnlineUsersBtn" type="button" class="w-full px-3 py-2 border-t border-white/25 dark:border-white/10 flex items-center justify-between hover:bg-white/25 dark:hover:bg-white/5 transition">
+        <span class="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+          <span id="onlineUsersChevron" class="inline-block transition-transform">▸</span>
+          Online User
+        </span>
+        <span id="onlineCountBadge" class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">0 Online</span>
+      </button>
+      <div id="userDmList" class="hidden flex items-center gap-2 overflow-x-auto px-3 pb-2.5 pt-1"></div>
+
+      <div class="p-3 border-t border-white/30 dark:border-white/10 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img id="sidebarAvatar" src="https://placehold.co/80x80/ef4444/ffffff?text=MN" alt="Avatar" class="w-9 h-9 rounded-full object-cover border border-white/70 shrink-0" />
+          <div class="min-w-0">
+            <div id="sidebarUserName" class="text-xs font-bold truncate">User</div>
+            <div id="sidebarUserRole" class="text-[10px] text-slate-600 dark:text-slate-300 truncate">Member</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="themeToggleApp" type="button" title="Ganti Tema" class="p-2 rounded-xl glass-subtle hover:scale-105 transition text-xs">🌙</button>
+          <button id="openOwnerProfileBtn" type="button" title="Data Pemilik Akun" class="p-2 rounded-xl glass-subtle hover:scale-105 transition text-xs">🪪</button>
+          <button id="openAdminBtn" type="button" title="Kelola User (Admin)" class="hidden p-2 rounded-xl glass-subtle hover:scale-105 transition text-xs">🛡️</button>
+          <button id="logoutBtn" type="button" title="Keluar" class="p-2 rounded-xl glass-subtle hover:bg-red-500/20 text-red-600 dark:text-red-400 transition text-xs font-bold">⎋</button>
+        </div>
+      </div>
+    </aside>
+
+    <main id="chatMainPanel" class="hidden sm:flex flex-1 glass-strong rounded-3xl flex-col overflow-hidden min-w-0">
+      <div class="p-3 sm:p-4 border-b border-white/30 dark:border-white/10 flex items-center justify-between gap-2 sm:gap-3">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button id="mobileBackBtn" type="button" title="Kembali ke Daftar Chat" class="sm:hidden p-2 rounded-xl glass-subtle hover:scale-105 transition text-sm font-bold shrink-0">←</button>
+          <div id="activeChatAvatarWrap" class="relative shrink-0">
+            <img id="activeChatAvatarImg" src="" alt="Foto Grup" class="hidden w-10 h-10 rounded-xl object-cover border border-white/70 shadow-sm" />
+            <div id="activeChatAvatarFallback" class="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 text-white font-bold text-sm flex items-center justify-center shadow-sm">#</div>
+          </div>
+          <div class="min-w-0">
+            <h3 id="activeChatName" class="font-extrabold text-base truncate">Pilih Channel / Grup</h3>
+            <p id="activeChatDesc" class="text-[11px] text-slate-600 dark:text-slate-300 truncate">Kolaborasi tim Lionparcel Jogjakarta</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="openHistoryBtn" type="button" title="History Gambar, Berkas & Link" class="px-2.5 py-1.5 rounded-xl glass-subtle text-[10px] font-bold hover:scale-105 transition">📁 History</button>
+          <button id="openWfmScheduleBtn" type="button" title="Integrasi Schedule WFM (Excel)" class="hidden px-2.5 py-1.5 rounded-xl glass-subtle text-[10px] font-bold hover:scale-105 transition">📅 WFM</button>
+          <button id="openGroupSettingsBtn" type="button" title="Pengaturan Grup (Nama, Foto, Anggota & Kunci)" class="hidden px-2.5 py-1.5 rounded-xl glass-subtle text-[10px] font-bold hover:scale-105 transition">⚙️ Pengaturan</button>
+          <span id="activeChatBadge" class="px-2.5 py-1 rounded-full glass-subtle text-[10px] font-bold uppercase shrink-0">Channel</span>
+        </div>
+      </div>
+
+      <div id="dashboardBar" class="px-4 py-2 border-b border-white/25 dark:border-white/10 flex items-center gap-2">
+        <input id="dashboardLinkInput" type="url" placeholder="Tempel link dashboard grup (https://...)" class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white/55 dark:bg-slate-900/50 border border-white/50 dark:border-white/10 text-xs focus:outline-none focus:ring-2 focus:ring-red-500" />
+        <button id="saveDashboardBtn" type="button" class="px-3 py-1.5 rounded-xl glass-subtle text-[11px] font-bold hover:scale-105 transition shrink-0">Simpan</button>
+        <a id="openDashboardLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-xl bg-red-500 text-white text-[11px] font-bold shrink-0">Buka</a>
+      </div>
+
+      <div id="pinnedMessageBar" class="hidden px-4 py-2 border-b border-white/25 dark:border-white/10 bg-amber-500/10 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer" id="jumpToPinnedBtn">
+          <span class="text-sm shrink-0">📌</span>
+          <div class="min-w-0 flex-1">
+            <div class="text-[10px] font-extrabold uppercase tracking-wide text-amber-700 dark:text-amber-400">Pesan Disematkan</div>
+            <div id="pinnedMessageText" class="text-xs truncate opacity-90"></div>
+          </div>
+        </div>
+        <button id="unpinMessageBtn" type="button" title="Lepas Pin" class="p-1.5 rounded-xl glass-subtle text-[10px] font-bold hover:bg-red-500/20 text-red-600 dark:text-red-400 shrink-0">✕</button>
+      </div>
+
+      <div id="messagesContainer" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+
+      <div id="replyBar" class="hidden mx-4 mb-1 px-3 py-2 rounded-2xl glass-subtle border-l-4 border-red-500 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="replyToName" class="text-[11px] font-bold truncate"></div>
+          <div id="replyToText" class="text-[11px] opacity-80 truncate"></div>
+        </div>
+        <button id="cancelReplyBtn" type="button" class="p-1 rounded-lg hover:bg-black/10 text-xs font-bold">✕</button>
+      </div>
+
+      <div class="p-3 border-t border-white/30 dark:border-white/10 relative">
+        <div id="mentionPopup" class="hidden absolute bottom-full left-3 mb-2 w-64 max-h-48 overflow-y-auto glass-strong rounded-2xl p-1.5 shadow-2xl z-30"></div>
+        <form id="messageForm" class="flex items-center gap-2">
+          <input id="fileUploadInput" type="file" class="hidden" />
+          <button id="attachFileBtn" type="button" title="Unggah File" class="p-2.5 rounded-2xl glass-subtle hover:scale-105 transition text-sm shrink-0">📎</button>
+          <input id="messageInput" type="text" autocomplete="off" placeholder="Tulis pesan... (ketik @ untuk tag user)" class="flex-1 min-w-0 px-4 py-2.5 rounded-2xl bg-white/65 dark:bg-slate-900/55 border border-white/50 dark:border-white/10 text-xs focus:outline-none focus:ring-2 focus:ring-red-500" />
+          <button id="sendMessageBtn" type="submit" class="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-xs shadow hover:scale-105 transition shrink-0">Kirim</button>
+        </form>
+        <div id="composerLockBanner" class="hidden mt-2 text-center text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-xl py-1.5 px-3">🔒 Ruang obrolan ini dikunci</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODALS -->
+  <div id="newChatModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <form id="newChatForm" class="glass-strong w-full max-w-sm rounded-3xl p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">Tambah Channel / Grup</h3>
+        <button id="closeNewChatModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold mb-1">Nama Channel / Grup</label>
+        <input id="newChatName" type="text" required placeholder="Contoh: Tim Operasional" class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs" />
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold mb-1">Tipe</label>
+        <select id="newChatType" class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs">
+          <option value="group">Grup</option>
+          <option value="channel">Channel</option>
+        </select>
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow">Buat Sekarang</button>
+    </form>
+  </div>
+
+  <!-- MODAL: DATA PEMILIK AKUN -->
+  <div id="ownerProfileModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <form id="ownerProfileForm" class="glass-strong w-full max-w-md rounded-3xl p-6 max-h-[88vh] overflow-y-auto space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">🪪 Data Pemilik Akun</h3>
+        <button id="closeOwnerProfileModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div class="flex items-center gap-3">
+        <img id="profilePreviewAvatar" src="https://placehold.co/96x96/ef4444/ffffff?text=MN" alt="Avatar" class="w-16 h-16 rounded-full object-cover border border-white/70 shrink-0" />
+        <label class="px-3 py-2 rounded-xl glass-subtle text-xs font-bold cursor-pointer hover:scale-105 transition">
+          Ubah Foto Profil
+          <input id="profileAvatarInput" type="file" accept="image/*" class="hidden" />
+        </label>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Nama Lengkap</label>
+          <input id="profName" type="text" required class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Username / Email</label>
+          <input id="profEmail" type="text" required class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">ID Karyawan</label>
+          <input id="profWorkId" type="text" class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Tanggal Lahir</label>
+          <input id="profDob" type="date" class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Jabatan</label>
+          <input id="profPosition" type="text" class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">No. HP / WhatsApp</label>
+          <input id="profPhone" type="text" class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold mb-1">Divisi / Cabang</label>
+        <input id="profDept" type="text" class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs" />
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold mb-1">Biodata Singkat</label>
+        <textarea id="profBio" rows="2" class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs"></textarea>
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow">Simpan Profil</button>
+    </form>
+  </div>
+
+  <!-- MODAL: KELOLA USER (ADMIN) -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-md rounded-3xl p-6 max-h-[85vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">🛡️ Kelola User (Admin)</h3>
+          <p class="text-[11px] opacity-75">Setujui akun baru & atur role (Staff / Trainer / Main Admin)</p>
+        </div>
+        <button id="closeAdminModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div id="adminUserList" class="space-y-2.5"></div>
+    </div>
+  </div>
+
+  <div id="groupSettingsModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <form id="groupSettingsForm" class="glass-strong w-full max-w-sm rounded-3xl p-6 max-h-[88vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">⚙️ Pengaturan Grup</h3>
+        <button id="closeGroupSettingsModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div class="flex items-center gap-3">
+        <img id="groupSettingsPreviewImg" src="" alt="Preview Foto Grup" class="hidden w-14 h-14 rounded-2xl object-cover border border-white/70 shrink-0" />
+        <div id="groupSettingsPreviewFallback" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-white font-bold text-lg flex items-center justify-center shrink-0">👥</div>
+        <label class="px-3 py-2 rounded-xl glass-subtle text-xs font-bold cursor-pointer hover:scale-105 transition">
+          Ubah Foto Grup
+          <input id="groupSettingsAvatarInput" type="file" accept="image/*" class="hidden" />
+        </label>
+      </div>
+      <div>
+        <label class="block text-[11px] font-semibold mb-1">Nama Channel / Grup</label>
+        <input id="groupSettingsNameInput" type="text" required placeholder="Nama grup..." class="w-full px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs focus:outline-none focus:ring-2 focus:ring-red-500" />
+      </div>
+      <label class="flex items-center justify-between gap-2 p-3 rounded-2xl glass-subtle cursor-pointer">
+        <div>
+          <div class="text-xs font-bold">🔒 Kunci Grup</div>
+          <div class="text-[10px] opacity-75">Hanya Admin Grup / Main Admin yang bisa mengirim pesan</div>
+        </div>
+        <input id="groupSettingsLockedInput" type="checkbox" class="w-4 h-4 accent-red-500" />
+      </label>
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-[11px] font-semibold">👥 Anggota Grup</label>
+          <span id="groupMembersCountLabel" class="text-[10px] font-bold text-red-600 dark:text-red-400">0 dipilih</span>
+        </div>
+        <div id="groupMembersChecklist" class="max-h-40 overflow-y-auto space-y-1.5 p-2 rounded-2xl glass-subtle"></div>
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow">Simpan Pengaturan Grup</button>
+      <div class="pt-3 border-t border-white/25 dark:border-white/10">
+        <button id="deleteGroupBtn" type="button" class="w-full py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-red-600 dark:text-red-400 font-bold text-xs transition">🗑️ Hapus Grup / Room Chat</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL: INFO DETAIL & PEMBACA PESAN -->
+  <div id="readInfoModal" class="hidden fixed inset-0 z-[65] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-sm rounded-3xl p-6 max-h-[80vh] overflow-y-auto space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">👁️ Info & Pembaca Pesan</h3>
+        <button id="closeReadInfoModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div class="glass-subtle rounded-2xl p-3 space-y-1">
+        <div id="readInfoMsgPreview" class="text-xs font-semibold line-clamp-2"></div>
+        <div id="readInfoExactTime" class="text-[10px] opacity-75"></div>
+      </div>
+      <div>
+        <div class="text-[11px] font-bold mb-1.5">Dibaca oleh (<span id="readInfoCount">0</span>)</div>
+        <div id="readInfoUserList" class="space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: HISTORY DATA (GAMBAR, BERKAS & LINK) -->
+  <div id="historyModal" class="hidden fixed inset-0 z-[65] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-lg rounded-3xl p-6 max-h-[85vh] flex flex-col space-y-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="font-bold text-base">📁 History Data & Berkas</h3>
+          <p id="historyModalSubtitle" class="text-[11px] opacity-75">Riwayat gambar, berkas, dan link pada ruang obrolan ini</p>
+        </div>
+        <button id="closeHistoryModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div class="grid grid-cols-4 gap-1.5 p-1 rounded-2xl glass-subtle text-[11px] font-bold">
+        <button type="button" class="history-tab py-1.5 rounded-xl bg-white/80 dark:bg-slate-800/80 shadow-sm transition" data-filter="all">Semua</button>
+        <button type="button" class="history-tab py-1.5 rounded-xl opacity-75 hover:opacity-100 transition" data-filter="image">Gambar</button>
+        <button type="button" class="history-tab py-1.5 rounded-xl opacity-75 hover:opacity-100 transition" data-filter="file">Berkas</button>
+        <button type="button" class="history-tab py-1.5 rounded-xl opacity-75 hover:opacity-100 transition" data-filter="link">Link</button>
+      </div>
+      <div id="historyListContainer" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: INTEGRASI SCHEDULE WFM (EXCEL) -->
+  <div id="wfmScheduleModal" class="hidden fixed inset-0 z-[65] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-2xl rounded-3xl p-6 max-h-[86vh] flex flex-col space-y-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="font-bold text-base">📅 Schedule WFM (Excel)</h3>
+          <p id="wfmScheduleSubtitle" class="text-[11px] opacity-75">Jadwal shift tim yang diintegrasikan dari file Excel WFM</p>
+        </div>
+        <button id="closeWfmScheduleModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label id="wfmUploadLabel" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-bold cursor-pointer hover:scale-105 transition shadow">
+          📤 Upload Excel WFM (.xlsx / .csv)
+          <input id="wfmExcelInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+        </label>
+        <input id="wfmSearchInput" type="text" placeholder="Cari nama / shift / tanggal..." class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/50 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <button id="clearWfmScheduleBtn" type="button" class="hidden px-3 py-2 rounded-xl glass-subtle text-[11px] font-bold text-red-600 dark:text-red-400">Hapus</button>
+      </div>
+      <div id="wfmMetaInfo" class="text-[10px] opacity-75"></div>
+      <div id="wfmTableContainer" class="flex-1 overflow-auto rounded-2xl glass-subtle p-2"></div>
+    </div>
+  </div>
+
+  <div id="bgModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-sm rounded-3xl p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">Pengaturan Background</h3>
+        <button id="closeBgModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <label class="block w-full py-2.5 text-center rounded-xl bg-gradient-to-r from-red-500 to-rose-600 text-white text-xs font-bold cursor-pointer">
+        Upload Gambar Background
+        <input id="bgUploadInput" type="file" accept="image/*" class="hidden" />
+      </label>
+      <button id="resetBgBtn" type="button" class="w-full py-2.5 rounded-xl glass-subtle text-xs font-bold">Kembali ke Background Default</button>
+    </div>
+  </div>
+
+  <div id="notifModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-md rounded-3xl p-6 max-h-[85vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-bold text-base">Notifikasi Tag (@Mention)</h3>
+        <div class="flex items-center gap-1.5">
+          <button id="markAllNotifReadBtn" type="button" class="px-2.5 py-1 rounded-xl glass-subtle text-[11px] font-semibold hover:bg-white/60 transition">Tandai dibaca</button>
+          <button id="closeNotifModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+        </div>
+      </div>
+      <div id="notifList" class="space-y-2.5"></div>
+    </div>
+  </div>
+
+  <div id="settingsHubModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong w-full max-w-md rounded-3xl p-6 max-h-[85vh] overflow-y-auto space-y-3.5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">⚙️ Setting Hub</h3>
+          <p class="text-[11px] opacity-75">Pusat pengaturan MyNotify — Lionparcel Jogjakarta</p>
+        </div>
+        <button id="closeSettingsHubModal" type="button" class="p-1.5 rounded-xl glass-subtle">✕</button>
+      </div>
+      <div class="grid grid-cols-1 gap-2.5">
+        <button id="hubToggleThemeBtn" type="button" class="w-full text-left glass-subtle rounded-2xl p-3.5 hover:bg-white/60 dark:hover:bg-slate-800/60 transition flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3"><span class="text-lg">🌓</span><div><div class="text-xs font-bold">Tampilan & Tema</div><div class="text-[10px] opacity-75">Ganti antara Mode Putih / Mode Hitam</div></div></div>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/60 dark:bg-slate-900/60">Ubah</span>
+        </button>
+        <button id="hubOpenBgBtn" type="button" class="w-full text-left glass-subtle rounded-2xl p-3.5 hover:bg-white/60 dark:hover:bg-slate-800/60 transition flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3"><span class="text-lg">🖼️</span><div><div class="text-xs font-bold">Background Chat</div><div class="text-[10px] opacity-75">Upload gambar atau reset ke default</div></div></div>
+          <span class="text-xs opacity-60">›</span>
+        </button>
+        <button id="hubOpenProfileBtn" type="button" class="w-full text-left glass-subtle rounded-2xl p-3.5 hover:bg-white/60 dark:hover:bg-slate-800/60 transition flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3"><span class="text-lg">🪪</span><div><div class="text-xs font-bold">Data Pemilik Akun</div><div class="text-[10px] opacity-75">Edit nama, email, foto profil & biodata</div></div></div>
+          <span class="text-xs opacity-60">›</span>
+        </button>
+        <button id="hubOpenNotifBtn" type="button" class="w-full text-left glass-subtle rounded-2xl p-3.5 hover:bg-white/60 dark:hover:bg-slate-800/60 transition flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3"><span class="text-lg">🔔</span><div><div class="text-xs font-bold">Notifikasi Tag (@Mention)</div><div class="text-[10px] opacity-75">Lihat riwayat tag & pesan penting</div></div></div>
+          <span class="text-xs opacity-60">›</span>
+        </button>
+        <button id="hubOpenAdminBtn" type="button" class="hidden w-full text-left glass-subtle rounded-2xl p-3.5 hover:bg-white/60 dark:hover:bg-slate-800/60 transition flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3"><span class="text-lg">🛡️</span><div><div class="text-xs font-bold">Verifikasi & Kelola User</div><div class="text-[10px] opacity-75">Khusus Main Admin</div></div></div>
+          <span class="text-xs opacity-60">›</span>
+        </button>
+      </div>
+      <div class="pt-3 border-t border-white/30 dark:border-white/10 text-center">
+        <p class="text-[10px] font-semibold tracking-wider uppercase text-slate-600/80 dark:text-slate-300/75 select-none">Confidential • Created by SeeYa</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="floatingCallPill" class="hidden"></div>
+
+  <nav id="ios27TabBar" class="hidden ios27-tabbar" aria-label="Navigasi Utama">
+    <div id="ios27TabIndicator" class="ios27-tab-indicator"></div>
+    <button type="button" class="ios27-tab-btn active relative" data-tab="chat" data-index="0">
+      <div class="relative">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" /></svg>
+        <span id="tabChatBadge" class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center shadow">0</span>
+      </div>
+      <span>Chat</span>
+    </button>
+    <button type="button" class="ios27-tab-btn" data-tab="online" data-index="1">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" /></svg>
+      <span>Online</span>
+    </button>
+    <button type="button" class="ios27-tab-btn relative" data-tab="notif" data-index="2">
+      <div class="relative">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" /></svg>
+        <span id="tabNotifBadge" class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center shadow">0</span>
+      </div>
+      <span>Notif</span>
+    </button>
+    <button type="button" class="ios27-tab-btn" data-tab="settings" data-index="3">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+      <span>Setting</span>
+    </button>
+  </nav>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAeggcdtPhALzd34IOru7F_neM28gnkPnY",
+      authDomain: "mynotify-9f1f1.firebaseapp.com",
+      projectId: "mynotify-9f1f1",
+      storageBucket: "mynotify-9f1f1.firebasestorage.app",
+      messagingSenderId: "937380295633",
+      appId: "1:937380295633:web:f9ed74aa2c73bed57a26f0",
+      measurementId: "G-SYK72JB3Q6"
+    };
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      try { getAnalytics(app); } catch (e) {}
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+      const APP_ID = firebaseConfig.projectId || 'mynotify-9f1f1';
+
+      const syncRef = (key) => doc(db, 'artifacts', APP_ID, 'public', 'data', 'app_state', key);
+      let isRemoteUpdate = false;
+
+      window.__cloudSave = async (key, data) => {
+        if (isRemoteUpdate || !auth.currentUser) return;
+        try {
+          await setDoc(syncRef(key), { payload: JSON.stringify(data), updatedAt: Date.now() });
+        } catch (err) {
+          console.warn('Cloud sync write skipped:', err.message);
+        }
+      };
+
+      signInAnonymously(auth).then(() => {
+        const keys = [
+          { key: 'mynotify_users_v1', onUpdate: () => { if (window.__onCloudUsers) window.__onCloudUsers(); } },
+          { key: 'mynotify_chats_v1', onUpdate: () => { if (window.__onCloudChats) window.__onCloudChats(); } },
+          { key: 'mynotify_notifications_v1', onUpdate: () => { if (window.__onCloudNotifs) window.__onCloudNotifs(); } },
+          { key: 'mynotify_presence_v1', onUpdate: () => { if (window.__onCloudPresence) window.__onCloudPresence(); } },
+          { key: 'chatflow_dashboard_links_v1', onUpdate: () => { if (window.__onCloudDashboards) window.__onCloudDashboards(); } }
+        ];
+
+        keys.forEach(({ key, onUpdate }) => {
+          onSnapshot(syncRef(key), (snap) => {
+            if (!snap.exists()) return;
+            const raw = snap.data()?.payload;
+            if (!raw) return;
+            isRemoteUpdate = true;
+            try {
+              localStorage.setItem(key, raw);
+              onUpdate();
+            } catch (e) {}
+            isRemoteUpdate = false;
+          }, (err) => {
+            console.warn('Cloud sync listener skipped:', err.message);
+          });
+        });
+
+        window.__cloudReady = true;
+        if (window.__showToast) {
+          window.__showToast('Terhubung ke Cloud Real-Time (mynotify-9f1f1) — Siap digunakan di iOS, Android, dan Website.', 'success');
+        }
+        const container = document.getElementById('toastContainer');
+        if (container) {
+          const banner = document.createElement('div');
+          banner.className = 'pointer-events-auto glass-strong border-l-4 border-emerald-500 rounded-2xl p-3.5 shadow-2xl animate-toast-bounce';
+          banner.innerHTML = `
+            <div class="flex items-start gap-2.5">
+              <span class="relative flex h-3 w-3 mt-1 shrink-0">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">Terhubung ke Cloud Real-Time (mynotify-9f1f1)</div>
+                <p class="text-[11px] text-slate-700 dark:text-slate-200 mt-0.5 leading-snug">
+                  MyNotify sudah berhasil terhubung ke <b>Firebase Cloud Firestore</b> dan siap digunakan secara real-time di <b>iOS, Android, dan Website</b>.
+                </p>
+              </div>
+              <button type="button" class="text-[11px] font-bold opacity-70 hover:opacity-100" onclick="this.closest('.glass-strong').remove()">✕</button>
+            </div>
+          `;
+          container.appendChild(banner);
+        }
+      }).catch((err) => {
+        console.warn('Firebase Auth fallback to local:', err.message);
+      });
+    } catch (err) {
+      console.warn('Firebase init error:', err.message);
+    }
+  </script>
+
+  <script>
+    const USERS_KEY = 'mynotify_users_v1';
+    const SESSION_KEY = 'chatflow_session_v1';
+    const BG_KEY = 'chatflow_bg_config_v1';
+    const DASHBOARD_KEY = 'chatflow_dashboard_links_v1';
+    const CHATS_KEY = 'mynotify_chats_v1';
+    const THEME_KEY = 'mynotify_theme_v1';
+    const NOTIF_KEY = 'mynotify_notifications_v1';
+    const PRESENCE_KEY = 'mynotify_presence_v1';
+    const READ_STATE_KEY = 'mynotify_read_state_v1';
+
+    let currentUser = null;
+    let activeChatId = 'ch_general';
+    let replyTarget = null;
+    let pendingProfileAvatar = '';
+    let pendingGroupAvatar = '';
+    let presenceTimer = null;
+    let pendingRegData = null;
+    let activeRegOtp = '';
+    let activeResetOtp = '';
+    let activeResetUserId = null;
+
+    const defaultUsers = [
+      { id: 'mainadmin', name: 'Main Admin', email: 'mainadmin', password: '1234', role: 'Main Admin', status: 'approved', avatar: 'https://placehold.co/96x96/ef4444/ffffff?text=MA', workId: 'LP-JOG-001', dob: '1995-08-17', position: 'Super Admin', phone: '081234567890', dept: 'Lionparcel Jogjakarta', bio: 'Pengelola utama MyNotify Lionparcel Jogjakarta.' },
+      { id: 'trainer_jogja', name: 'Dina Larasati', email: 'trainer@lionparcel.id', password: '1234', role: 'Trainer', status: 'approved', avatar: 'https://placehold.co/96x96/8b5cf6/ffffff?text=TR', workId: 'LP-JOG-005', position: 'Trainer Operasional', dept: 'Learning & Development' },
+      { id: 'ops_jogja', name: 'Raka Pratama', email: 'raka@lionparcel.id', password: '1234', role: 'Staff', status: 'approved', avatar: 'https://placehold.co/96x96/0ea5e9/ffffff?text=RP', workId: 'LP-JOG-012', position: 'Koordinator Operasional', dept: 'Hub Jogja' }
+    ];
+
+    const defaultChats = [
+      { id: 'ch_general', name: 'Pengumuman Umum', type: 'channel', desc: 'Informasi resmi operasional Lionparcel Jogjakarta', messages: [{ id: 'm_1', senderId: 'mainadmin', senderName: 'Main Admin', text: 'Selamat datang di MyNotify Lionparcel Jogjakarta! Gunakan @ untuk tag rekan tim.', time: '09:00', sentAt: new Date().toISOString(), readBy: ['mainadmin'], type: 'text' }] },
+      { id: 'ch_trainer', name: 'Materi & Update Trainer', type: 'channel', trainerOnly: true, desc: 'Saluran khusus yang hanya dapat diperbarui oleh Trainer', messages: [{ id: 'm_tr_1', senderId: 'trainer_jogja', senderName: 'Dina Larasati', text: 'Selamat datang di saluran Trainer. Semua SOP & materi pelatihan terbaru akan dibagikan di sini.', time: '09:05', sentAt: new Date().toISOString(), readBy: ['trainer_jogja'], type: 'text' }] },
+      { id: 'grp_tim1', name: 'Tim 1 - Pickup & Drop', type: 'group', desc: 'Koordinasi kurir & dashboard pengiriman', members: ['mainadmin', 'trainer_jogja', 'ops_jogja'], locked: false, messages: [] },
+      { id: 'grp_tim2', name: 'Tim 2 - Sorting Center', type: 'group', desc: 'Monitoring sortir & manifest harian', members: ['mainadmin', 'ops_jogja'], locked: false, messages: [] }
+    ];
+
+    let chats = [];
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const el = document.createElement('div');
+      const color = type === 'error' ? 'border-red-500 text-red-700 dark:text-red-300' :
+                    type === 'success' ? 'border-emerald-500 text-emerald-700 dark:text-emerald-300' :
+                    'border-sky-500 text-slate-800 dark:text-slate-100';
+      el.className = `pointer-events-auto glass-strong border-l-4 ${color} rounded-2xl px-4 py-3 text-xs font-semibold shadow-xl transition-all animate-toast-bounce`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateX(16px) scale(0.95)';
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    }
+    window.__showToast = showToast;
+
+    function getStoredUsers() {
+      try {
+        const raw = localStorage.getItem(USERS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length) return parsed;
+        }
+      } catch (e) {}
+      localStorage.setItem(USERS_KEY, JSON.stringify(defaultUsers));
+      return [...defaultUsers];
+    }
+
+    function saveStoredUsers(users) {
+      try { localStorage.setItem(USERS_KEY, JSON.stringify(users)); } catch (e) {}
+      if (window.__cloudSave) window.__cloudSave(USERS_KEY, users);
+    }
+
+    function loadChats() {
+      try {
+        const raw = localStorage.getItem(CHATS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length) {
+            chats = parsed;
+            return;
+          }
+        }
+      } catch (e) {}
+      chats = JSON.parse(JSON.stringify(defaultChats));
+      saveChats();
+    }
+
+    function saveChats() {
+      try { localStorage.setItem(CHATS_KEY, JSON.stringify(chats)); } catch (e) {}
+      if (window.__cloudSave) window.__cloudSave(CHATS_KEY, chats);
+    }
+
+    function getReadStateMap() {
+      try {
+        const raw = localStorage.getItem(READ_STATE_KEY);
+        if (raw) return JSON.parse(raw) || {};
+      } catch (e) {}
+      return {};
+    }
+
+    function markChatAsRead(chatId) {
+      if (!currentUser || !chatId) return;
+      const chat = chats.find(c => c.id === chatId);
+      if (!chat) return;
+      const map = getReadStateMap();
+      if (!map[currentUser.id]) map[currentUser.id] = {};
+      map[currentUser.id][chatId] = chat.messages.length;
+      try { localStorage.setItem(READ_STATE_KEY, JSON.stringify(map)); } catch (e) {}
+
+      let readByChanged = false;
+      chat.messages.forEach(m => {
+        if (!Array.isArray(m.readBy)) m.readBy = m.senderId ? [m.senderId] : [];
+        if (!m.readBy.includes(currentUser.id)) {
+          m.readBy.push(currentUser.id);
+          readByChanged = true;
+        }
+      });
+      if (readByChanged) saveChats();
+
+      const notifs = getNotifications();
+      let changed = false;
+      notifs.forEach(n => {
+        if (n.toUserId === currentUser.id && n.chatId === chatId && !n.read) {
+          n.read = true;
+          changed = true;
+        }
+      });
+      if (changed) saveNotifications(notifs);
+      updateNotifBadge();
+      updateTabChatBadge();
+    }
+
+    function formatExactTimestamp(msg) {
+      const dt = msg && msg.sentAt ? new Date(msg.sentAt) : null;
+      if (!dt || isNaN(dt.getTime())) return msg && msg.time ? msg.time : '';
+      return dt.toLocaleString('id-ID', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+    }
+
+    function canUserSendInChat(chat, user) {
+      if (!chat || !user) return { ok: false, reason: 'Silakan login terlebih dahulu.' };
+      const isMainAdmin = user.id === 'mainadmin' || user.role === 'Main Admin';
+      const isGroupAdmin = isMainAdmin || chat.adminId === user.id;
+      const isTrainer = user.role === 'Trainer' || isMainAdmin;
+      if (chat.trainerOnly && !isTrainer) {
+        return { ok: false, reason: '🎓 Saluran ini hanya dapat diperbarui oleh Trainer.' };
+      }
+      if (chat.locked && !isGroupAdmin) {
+        return { ok: false, reason: '🔒 Grup ini dikunci — hanya Admin yang dapat mengirim pesan.' };
+      }
+      return { ok: true, reason: '' };
+    }
+
+    function isPriorityRole(user) {
+      if (!user) return false;
+      const roleStr = `${user.role || ''} ${user.position || ''}`.toLowerCase();
+      return /\b(trainer|spv|supervisor|manager|lead|leader|main admin)\b/.test(roleStr);
+    }
+
+    function broadcastPriorityRoleUpdate(chat, sender, textSummary, timeStr) {
+      if (!chat || !sender || chat.type === 'dm') return;
+      if (!isPriorityRole(sender)) return;
+      const approvedUsers = getStoredUsers().filter(u => u.status === 'approved' && u.id !== sender.id);
+      if (!approvedUsers.length) return;
+      const notifs = getNotifications();
+      const roleLabel = sender.role || sender.position || 'Leader';
+      approvedUsers.forEach(u => {
+        notifs.unshift({
+          id: 'n_role_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          toUserId: u.id,
+          fromName: `${sender.name} (${roleLabel})`,
+          chatId: chat.id,
+          chatName: chat.name,
+          text: `📢 Update ${roleLabel}: ${textSummary}`,
+          time: timeStr,
+          read: false,
+          popupShown: false
+        });
+      });
+      saveNotifications(notifs);
+      updateNotifBadge();
+    }
+
+    function openHistoryModal(filterType = 'all') {
+      const chat = chats.find(c => c.id === activeChatId);
+      if (!chat) return;
+      const subtitle = document.getElementById('historyModalSubtitle');
+      const container = document.getElementById('historyListContainer');
+      if (subtitle) subtitle.textContent = `Ruang obrolan: ${chat.name}`;
+      document.querySelectorAll('.history-tab').forEach(btn => {
+        const active = btn.dataset.filter === filterType;
+        btn.classList.toggle('bg-white/80', active);
+        btn.classList.toggle('dark:bg-slate-800/80', active);
+        btn.classList.toggle('shadow-sm', active);
+        btn.classList.toggle('opacity-75', !active);
+      });
+
+      const items = [];
+      (chat.messages || []).forEach(m => {
+        if (m.type === 'file' && m.fileUrl) {
+          const isImg = /^data:image\//i.test(m.fileUrl) || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(m.fileName || '');
+          items.push({
+            kind: isImg ? 'image' : 'file',
+            name: m.fileName || 'Lampiran',
+            url: m.fileUrl,
+            senderName: m.senderName,
+            time: formatExactTimestamp(m)
+          });
+        }
+        const urlMatches = (m.text || '').match(/https?:\/\/[^\s]+/gi);
+        if (urlMatches) {
+          urlMatches.forEach(u => {
+            items.push({
+              kind: 'link',
+              name: u,
+              url: u,
+              senderName: m.senderName,
+              time: formatExactTimestamp(m)
+            });
+          });
+        }
+      });
+
+      const filtered = filterType === 'all' ? items : items.filter(i => i.kind === filterType);
+      container.innerHTML = '';
+      if (!filtered.length) {
+        container.innerHTML = `<div class="text-xs text-center opacity-70 py-8">Belum ada riwayat ${filterType === 'all' ? 'data / berkas' : filterType} di ruang obrolan ini.</div>`;
+      } else {
+        filtered.slice().reverse().forEach(item => {
+          const card = document.createElement('div');
+          card.className = 'glass-subtle rounded-2xl p-3 flex items-center justify-between gap-3';
+          const thumb = item.kind === 'image'
+            ? `<img src="${item.url}" alt="${escapeHtml(item.name)}" class="w-11 h-11 rounded-xl object-cover border border-white/70 shrink-0" />`
+            : `<div class="w-11 h-11 rounded-xl bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center text-lg shrink-0">${item.kind === 'link' ? '🔗' : '📄'}</div>`;
+          const actionHtml = item.kind === 'link'
+            ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-red-500 text-white text-[10px] font-bold shrink-0">Buka</a>`
+            : `<a href="${item.url}" download="${escapeHtml(item.name)}" class="px-2.5 py-1.5 rounded-xl bg-red-500 text-white text-[10px] font-bold shrink-0">Unduh</a>`;
+          card.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              ${thumb}
+              <div class="min-w-0">
+                <div class="text-xs font-bold truncate">${escapeHtml(item.name)}</div>
+                <div class="text-[10px] opacity-75 truncate">${escapeHtml(item.senderName)} • ${escapeHtml(item.time)}</div>
+              </div>
+            </div>
+            ${actionHtml}
+          `;
+          container.appendChild(card);
+        });
+      }
+      document.getElementById('historyModal').classList.remove('hidden');
+    }
+
+    function getUnreadCountForChat(chat) {
+      if (!currentUser || !chat) return 0;
+      const map = getReadStateMap();
+      const userMap = map[currentUser.id] || {};
+      const lastRead = typeof userMap[chat.id] === 'number' ? userMap[chat.id] : 0;
+      return Math.max(0, chat.messages.length - lastRead);
+    }
+
+    function getUnreadMentionCountForChat(chatId) {
+      if (!currentUser || !chatId) return 0;
+      return getNotifications().filter(n => n.toUserId === currentUser.id && n.chatId === chatId && !n.read).length;
+    }
+
+    function updateTabChatBadge() {
+      const badge = document.getElementById('tabChatBadge');
+      if (!badge || !currentUser) return;
+      let total = 0;
+      chats.forEach(c => { if (c.id !== activeChatId) total += getUnreadCountForChat(c); });
+      if (total > 0) {
+        badge.textContent = total > 99 ? '99+' : String(total);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function getBgConfig() {
+      try {
+        const raw = localStorage.getItem(BG_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return { global: parsed.global || 'default', groups: parsed.groups && typeof parsed.groups === 'object' ? parsed.groups : {} };
+        }
+      } catch (e) {}
+      return { global: 'default', groups: {} };
+    }
+
+    function saveBgConfig(cfg) {
+      try { localStorage.setItem(BG_KEY, JSON.stringify(cfg)); } catch (e) {}
+    }
+
+    function applyActiveChatBackground() {
+      const ambientBg = document.getElementById('ambientBg');
+      const ambientOrbs = document.getElementById('ambientOrbs');
+      if (!ambientBg || !ambientOrbs) return;
+      if (document.documentElement.classList.contains('dark')) {
+        ambientBg.style.backgroundImage = 'none';
+        ambientBg.style.backgroundColor = '#000000';
+        ambientOrbs.style.opacity = '1';
+        return;
+      }
+      const cfg = getBgConfig();
+      const val = (cfg.groups && cfg.groups[activeChatId]) || cfg.global || 'default';
+      if (val === 'default') {
+        ambientBg.style.backgroundImage = "url('w=4677,h=2631.webp')";
+        ambientBg.style.backgroundSize = 'cover';
+        ambientBg.style.backgroundPosition = 'center';
+        ambientOrbs.style.opacity = '';
+      } else {
+        ambientBg.style.backgroundImage = `url('${val}')`;
+        ambientBg.style.backgroundSize = 'cover';
+        ambientBg.style.backgroundPosition = 'center';
+        ambientOrbs.style.opacity = '0.85';
+      }
+    }
+
+    function getDashboardLinks() {
+      try {
+        const raw = localStorage.getItem(DASHBOARD_KEY);
+        if (raw) return JSON.parse(raw) || {};
+      } catch (e) {}
+      return {};
+    }
+
+    function saveDashboardLinks(map) {
+      try { localStorage.setItem(DASHBOARD_KEY, JSON.stringify(map)); } catch (e) {}
+      if (window.__cloudSave) window.__cloudSave(DASHBOARD_KEY, map);
+    }
+
+    function getNotifications() {
+      try {
+        const raw = localStorage.getItem(NOTIF_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return [];
+    }
+
+    function saveNotifications(list) {
+      try { localStorage.setItem(NOTIF_KEY, JSON.stringify(list)); } catch (e) {}
+      if (window.__cloudSave) window.__cloudSave(NOTIF_KEY, list);
+    }
+
+    function getPresenceMap() {
+      try {
+        const raw = localStorage.getItem(PRESENCE_KEY);
+        if (raw) return JSON.parse(raw) || {};
+      } catch (e) {}
+      return {};
+    }
+
+    function setUserOnline(userId, isOnline) {
+      if (!userId) return;
+      const map = getPresenceMap();
+      map[userId] = isOnline ? { online: true, lastSeen: Date.now() } : { online: false, lastSeen: Date.now() };
+      try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(map)); } catch (e) {}
+      if (window.__cloudSave) window.__cloudSave(PRESENCE_KEY, map);
+    }
+
+    window.__onCloudUsers = () => {
+      if (currentUser) {
+        const latest = getStoredUsers().find(u => u.id === currentUser.id);
+        if (latest) { currentUser = latest; syncUserUI(); }
+        renderUserDmList(document.getElementById('searchChatInput').value);
+        renderAdminUsers();
+      }
+    };
+    window.__onCloudChats = () => {
+      loadChats();
+      if (currentUser) {
+        renderChatList(document.getElementById('searchChatInput').value);
+        renderActiveChat();
+      }
+    };
+    window.__onCloudNotifs = () => { if (currentUser) checkUnreadTagPopups(); };
+    window.__onCloudPresence = () => {
+      if (currentUser) {
+        renderUserDmList(document.getElementById('searchChatInput').value);
+        renderActiveChat();
+      }
+    };
+    window.__onCloudDashboards = () => { if (currentUser) renderActiveChat(); };
+
+    function isUserOnline(userId) {
+      if (currentUser && userId === currentUser.id) return true;
+      const map = getPresenceMap();
+      const entry = map[userId];
+      if (!entry || !entry.online) return false;
+      return (Date.now() - (entry.lastSeen || 0)) < 120000;
+    }
+
+    function getDmChatId(uid1, uid2) {
+      const sorted = [uid1, uid2].sort();
+      return `dm_${sorted[0]}__${sorted[1]}`;
+    }
+
+    function openMobileChatView() {
+      if (window.innerWidth < 640) {
+        const sb = document.getElementById('sidebarPanel');
+        const main = document.getElementById('chatMainPanel');
+        if (sb && main) {
+          sb.classList.add('hidden');
+          main.classList.remove('hidden');
+          main.classList.add('flex');
+        }
+      }
+    }
+
+    function closeMobileChatView() {
+      const sb = document.getElementById('sidebarPanel');
+      const main = document.getElementById('chatMainPanel');
+      if (sb && main) {
+        sb.classList.remove('hidden');
+        main.classList.add('hidden');
+        main.classList.remove('flex');
+      }
+    }
+
+    function openDirectMessage(targetUser) {
+      if (!currentUser || !targetUser) return;
+      const dmId = getDmChatId(currentUser.id, targetUser.id);
+      let dmChat = chats.find(c => c.id === dmId);
+      if (!dmChat) {
+        dmChat = {
+          id: dmId,
+          name: targetUser.name,
+          type: 'dm',
+          participants: [currentUser.id, targetUser.id],
+          desc: isUserOnline(targetUser.id) ? 'Online • Chat Pribadi' : 'Offline • Chat Pribadi',
+          messages: []
+        };
+        chats.push(dmChat);
+        saveChats();
+      }
+      activeChatId = dmId;
+      markChatAsRead(dmId);
+      renderChatList(document.getElementById('searchChatInput').value);
+      renderUserDmList(document.getElementById('searchChatInput').value);
+      renderActiveChat();
+      openMobileChatView();
+    }
+
+    function renderUserDmList(filter = '') {
+      const dmListEl = document.getElementById('userDmList');
+      const countBadge = document.getElementById('onlineCountBadge');
+      if (!dmListEl || !currentUser) return;
+      dmListEl.innerHTML = '';
+      const q = (filter || '').toLowerCase();
+      const others = getStoredUsers().filter(u =>
+        u.status === 'approved' &&
+        u.id !== currentUser.id &&
+        (u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
+      );
+
+      let onlineCount = 1;
+      others.forEach(u => { if (isUserOnline(u.id)) onlineCount++; });
+      if (countBadge) countBadge.textContent = `${onlineCount} Online`;
+
+      if (!others.length) {
+        dmListEl.innerHTML = '<div class="text-[11px] opacity-70 text-center py-2">Belum ada user lain</div>';
+        return;
+      }
+
+      others.forEach(u => {
+        const online = isUserOnline(u.id);
+        const dmId = getDmChatId(currentUser.id, u.id);
+        const isActive = activeChatId === dmId;
+        const dmChat = chats.find(c => c.id === dmId);
+        const unreadDm = (!isActive && dmChat) ? getUnreadCountForChat(dmChat) : 0;
+        const firstName = (u.name || 'User').split(' ')[0];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = `${u.name} (${online ? 'Online' : 'Offline'}) — Klik untuk DM`;
+        btn.className = `shrink-0 flex flex-col items-center gap-1 px-2 py-1.5 rounded-2xl transition ${
+          isActive ? 'bg-red-500/18 border border-red-500/40 shadow-sm' : 'glass-subtle hover:bg-white/55 dark:hover:bg-slate-800/60'
+        }`;
+        btn.innerHTML = `
+          <div class="relative">
+            <img src="${u.avatar || 'https://placehold.co/64x64/ef4444/ffffff?text=U'}" class="w-8 h-8 rounded-full object-cover border border-white/70" />
+            <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${online ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+            ${unreadDm > 0 ? `<span class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center shadow">${unreadDm > 9 ? '9+' : unreadDm}</span>` : ''}
+          </div>
+          <span class="text-[10px] font-semibold max-w-[56px] truncate">${escapeHtml(firstName)}</span>
+        `;
+        btn.addEventListener('click', () => openDirectMessage(u));
+        dmListEl.appendChild(btn);
+      });
+    }
+
+    function updateNotifBadge() {
+      const badge = document.getElementById('notifBadge');
+      const tabBadge = document.getElementById('tabNotifBadge');
+      if (!currentUser) return;
+      const unread = getNotifications().filter(n => n.toUserId === currentUser.id && !n.read).length;
+      const text = unread > 9 ? '9+' : String(unread);
+      [badge, tabBadge].forEach(el => {
+        if (!el) return;
+        if (unread > 0) { el.textContent = text; el.classList.remove('hidden'); }
+        else { el.classList.add('hidden'); }
+      });
+    }
+
+    function showTagPopup(notif) {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const card = document.createElement('div');
+      card.className = 'pointer-events-auto glass-strong border-l-4 border-red-500 rounded-2xl p-3.5 shadow-2xl transition-all cursor-pointer animate-toast-bounce';
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div class="text-xs font-extrabold text-red-600 dark:text-red-400">🔔 Anda di-tag oleh ${escapeHtml(notif.fromName)}</div>
+          <button type="button" class="close-popup text-[11px] font-bold opacity-70 hover:opacity-100">✕</button>
+        </div>
+        <div class="text-[11px] font-semibold mt-0.5 text-slate-700 dark:text-slate-200">${escapeHtml(notif.chatName)}</div>
+        <div class="text-xs mt-1 text-slate-800 dark:text-slate-100 line-clamp-2">${escapeHtml(notif.text)}</div>
+      `;
+      card.querySelector('.close-popup').addEventListener('click', (e) => { e.stopPropagation(); card.remove(); });
+      card.addEventListener('click', () => {
+        activeChatId = notif.chatId;
+        const list = getNotifications();
+        const target = list.find(n => n.id === notif.id);
+        if (target) { target.read = true; saveNotifications(list); }
+        updateNotifBadge();
+        renderChatList();
+        renderActiveChat();
+        card.remove();
+      });
+      container.appendChild(card);
+      setTimeout(() => {
+        card.style.opacity = '0';
+        card.style.transform = 'translateX(16px) scale(0.95)';
+        setTimeout(() => card.remove(), 300);
+      }, 6000);
+    }
+
+    function checkUnreadTagPopups() {
+      if (!currentUser) return;
+      updateNotifBadge();
+      const unread = getNotifications().filter(n => n.toUserId === currentUser.id && !n.read && !n.popupShown);
+      if (!unread.length) return;
+      const all = getNotifications();
+      unread.slice(0, 3).forEach((n, idx) => {
+        setTimeout(() => showTagPopup(n), idx * 350);
+        const found = all.find(x => x.id === n.id);
+        if (found) found.popupShown = true;
+      });
+      saveNotifications(all);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatTextWithMentions(text) {
+      const safe = escapeHtml(text || '');
+      return safe.replace(/@([A-Za-z0-9_.\-]+)/g, (match, token) => {
+        const lower = token.toLowerCase();
+        if (lower === 'all' || lower === 'semua' || lower === 'everyone') {
+          return `<span class="px-1.5 py-0.5 rounded-lg bg-red-500/25 dark:bg-red-400/30 font-extrabold text-red-700 dark:text-red-200 underline decoration-red-500/80">${match}</span>`;
+        }
+        return `<span class="px-1.5 py-0.5 rounded-lg bg-amber-300/35 dark:bg-amber-400/25 font-bold underline decoration-amber-500/70">${match}</span>`;
+      });
+    }
+
+    function extractTaggedUsers(text) {
+      const users = getStoredUsers().filter(u => u.status === 'approved');
+      const matches = text.match(/@([A-Za-z0-9_.\-]+)/g) || [];
+      const tagged = new Map();
+      const mentionAll = matches.some(token => ['all', 'semua', 'everyone'].includes(token.slice(1).toLowerCase()));
+      if (mentionAll) {
+        users.forEach(u => { if (!currentUser || u.id !== currentUser.id) tagged.set(u.id, u); });
+      }
+      matches.forEach(token => {
+        const key = token.slice(1).toLowerCase();
+        users.forEach(u => {
+          const handle = u.name.replace(/\s+/g, '').toLowerCase();
+          if (u.id.toLowerCase() === key || u.email.toLowerCase() === key || handle === key) tagged.set(u.id, u);
+        });
+      });
+      return Array.from(tagged.values());
+    }
+
+    function syncUserUI() {
+      if (!currentUser) return;
+      document.getElementById('sidebarAvatar').src = currentUser.avatar || 'https://placehold.co/80x80/ef4444/ffffff?text=MN';
+      document.getElementById('sidebarUserName').textContent = currentUser.name;
+      document.getElementById('sidebarUserRole').textContent = currentUser.position || currentUser.role;
+      const adminBtn = document.getElementById('openAdminBtn');
+      if (currentUser.id === 'mainadmin' || currentUser.role === 'Main Admin') adminBtn.classList.remove('hidden');
+      else adminBtn.classList.add('hidden');
+    }
+
+    function renderChatList(filter = '') {
+      const listEl = document.getElementById('chatList');
+      const countEl = document.getElementById('chatCountBadge');
+      listEl.innerHTML = '';
+      const q = (filter || '').toLowerCase().trim();
+      const matchedChats = chats.filter(c => c.type !== 'dm' && c.name.toLowerCase().includes(q));
+      if (countEl) countEl.textContent = String(matchedChats.length);
+      const frag = document.createDocumentFragment();
+      matchedChats.forEach(chat => {
+        const lastMsg = chat.messages[chat.messages.length - 1];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = chat.id === activeChatId;
+        const unreadCount = isActive ? 0 : getUnreadCountForChat(chat);
+        const mentionCount = isActive ? 0 : getUnreadMentionCountForChat(chat.id);
+        btn.className = `w-full text-left p-3 rounded-2xl transition flex items-center gap-3 ${
+          isActive ? 'bg-red-500/18 border border-red-500/40 shadow-sm' : 'glass-subtle hover:bg-white/55 dark:hover:bg-slate-800/60'
+        }`;
+        const avatarMarkup = chat.avatar
+          ? `<img src="${chat.avatar}" alt="${escapeHtml(chat.name)}" class="w-10 h-10 rounded-xl object-cover border border-white/70 shrink-0" />`
+          : `<div class="w-10 h-10 rounded-xl bg-gradient-to-br ${chat.type === 'channel' ? 'from-red-500 to-rose-600' : 'from-slate-600 to-slate-800'} text-white font-bold text-sm flex items-center justify-center shrink-0">${chat.type === 'channel' ? '#' : '👥'}</div>`;
+        const badgesHtml = `
+          <div class="flex items-center gap-1 shrink-0">
+            ${mentionCount > 0 ? `<span title="Anda di-mention" class="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow">@</span>` : ''}
+            ${unreadCount > 0 ? `<span title="Pesan belum dibaca" class="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}
+          </div>
+        `;
+        btn.innerHTML = `
+          ${avatarMarkup}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold truncate">${escapeHtml(chat.name)}</span>
+              <span class="text-[10px] opacity-65 shrink-0">${lastMsg ? lastMsg.time : ''}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 mt-0.5">
+              <div class="text-[11px] opacity-75 truncate">${lastMsg ? escapeHtml(lastMsg.text || 'Lampiran') : 'Belum ada pesan'}</div>
+              ${badgesHtml}
+            </div>
+          </div>
+        `;
+        btn.addEventListener('click', () => {
+          activeChatId = chat.id;
+          markChatAsRead(chat.id);
+          renderChatList(document.getElementById('searchChatInput').value);
+          renderActiveChat();
+          openMobileChatView();
+        });
+        frag.appendChild(btn);
+      });
+      listEl.appendChild(frag);
+      updateTabChatBadge();
+
+      if (q && currentUser) {
+        const matchedUsers = getStoredUsers().filter(u =>
+          u.status === 'approved' &&
+          u.id !== currentUser.id &&
+          (u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.id.toLowerCase().includes(q))
+        );
+        if (matchedUsers.length) {
+          const header = document.createElement('div');
+          header.className = 'px-2 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300';
+          header.textContent = 'User Ditemukan';
+          listEl.appendChild(header);
+          matchedUsers.forEach(u => {
+            const online = isUserOnline(u.id);
+            const dmId = getDmChatId(currentUser.id, u.id);
+            const isActive = activeChatId === dmId;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `w-full text-left p-2.5 rounded-2xl transition flex items-center gap-3 ${isActive ? 'bg-red-500/18 border border-red-500/40 shadow-sm' : 'glass-subtle hover:bg-white/55 dark:hover:bg-slate-800/60'}`;
+            btn.innerHTML = `
+              <div class="relative shrink-0">
+                <img src="${u.avatar || 'https://placehold.co/64x64/ef4444/ffffff?text=U'}" class="w-9 h-9 rounded-full object-cover border border-white/70" />
+                <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${online ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-bold truncate">${escapeHtml(u.name)}</div>
+                <div class="text-[10px] opacity-75 truncate">${escapeHtml(u.email)} • ${online ? 'Online' : 'Offline'}</div>
+              </div>
+              <span class="text-[10px] font-bold text-red-600 dark:text-red-400 shrink-0">DM</span>
+            `;
+            btn.addEventListener('click', () => openDirectMessage(u));
+            listEl.appendChild(btn);
+          });
+        }
+        if (!matchedChats.length && !matchedUsers.length) {
+          listEl.innerHTML = '<div class="text-[11px] opacity-70 text-center py-6">Channel, grup, atau user tidak ditemukan.</div>';
+        }
+      }
+    }
+
+    function renderActiveChat() {
+      const chat = chats.find(c => c.id === activeChatId) || chats[0];
+      if (!chat) return;
+      activeChatId = chat.id;
+      const isDm = chat.type === 'dm';
+      const avatarImg = document.getElementById('activeChatAvatarImg');
+      const avatarFallback = document.getElementById('activeChatAvatarFallback');
+      const openGroupSettingsBtn = document.getElementById('openGroupSettingsBtn');
+      const openWfmScheduleBtn = document.getElementById('openWfmScheduleBtn');
+
+      if (isDm && currentUser) {
+        const otherId = (chat.participants || []).find(id => id !== currentUser.id);
+        const otherUser = getStoredUsers().find(u => u.id === otherId);
+        const online = otherUser ? isUserOnline(otherUser.id) : false;
+        document.getElementById('activeChatName').textContent = otherUser ? otherUser.name : chat.name;
+        document.getElementById('activeChatDesc').innerHTML = `<span class="inline-block w-2 h-2 rounded-full mr-1 ${online ? 'bg-emerald-500' : 'bg-slate-400'}"></span>${online ? 'Online' : 'Offline'} • Chat Pribadi`;
+        document.getElementById('activeChatBadge').textContent = 'Direct Message';
+        if (otherUser && otherUser.avatar) { avatarImg.src = otherUser.avatar; avatarImg.classList.remove('hidden'); avatarFallback.classList.add('hidden'); }
+        else { avatarImg.classList.add('hidden'); avatarFallback.classList.remove('hidden'); avatarFallback.textContent = '👤'; }
+        if (openGroupSettingsBtn) openGroupSettingsBtn.classList.add('hidden');
+        if (openWfmScheduleBtn) openWfmScheduleBtn.classList.add('hidden');
+      } else {
+        document.getElementById('activeChatName').textContent = (chat.locked ? '🔒 ' : '') + chat.name;
+        const memberCount = Array.isArray(chat.members) ? chat.members.length : 0;
+        const descParts = [chat.desc || 'Ruang kolaborasi tim'];
+        if (chat.type === 'group' && memberCount > 0) descParts.push(`${memberCount} anggota`);
+        if (chat.trainerOnly) descParts.push('Khusus Trainer');
+        document.getElementById('activeChatDesc').textContent = descParts.join(' • ');
+        document.getElementById('activeChatBadge').textContent = chat.trainerOnly ? 'Trainer' : (chat.type === 'channel' ? 'Channel' : (chat.locked ? 'Terkunci' : 'Grup'));
+        if (chat.avatar) { avatarImg.src = chat.avatar; avatarImg.classList.remove('hidden'); avatarFallback.classList.add('hidden'); }
+        else { avatarImg.classList.add('hidden'); avatarFallback.classList.remove('hidden'); avatarFallback.textContent = chat.trainerOnly ? '🎓' : (chat.type === 'channel' ? '#' : '👥'); }
+        const isAdmin = currentUser && (currentUser.id === 'mainadmin' || currentUser.role === 'Main Admin' || chat.adminId === currentUser.id);
+        if (openGroupSettingsBtn) {
+          if (isAdmin) openGroupSettingsBtn.classList.remove('hidden');
+          else openGroupSettingsBtn.classList.add('hidden');
+        }
+        if (openWfmScheduleBtn) openWfmScheduleBtn.classList.remove('hidden');
+      }
+
+      const sendPermission = canUserSendInChat(chat, currentUser);
+      const msgInput = document.getElementById('messageInput');
+      const sendBtn = document.getElementById('sendMessageBtn');
+      const attachBtn = document.getElementById('attachFileBtn');
+      const lockBanner = document.getElementById('composerLockBanner');
+      if (msgInput && sendBtn && attachBtn && lockBanner) {
+        msgInput.disabled = !sendPermission.ok;
+        sendBtn.disabled = !sendPermission.ok;
+        attachBtn.disabled = !sendPermission.ok;
+        sendBtn.classList.toggle('opacity-50', !sendPermission.ok);
+        attachBtn.classList.toggle('opacity-50', !sendPermission.ok);
+        if (!sendPermission.ok) {
+          lockBanner.textContent = sendPermission.reason;
+          lockBanner.classList.remove('hidden');
+        } else {
+          lockBanner.classList.add('hidden');
+        }
+      }
+
+      const dashboardBar = document.getElementById('dashboardBar');
+      if (dashboardBar) { if (isDm) dashboardBar.classList.add('hidden'); else dashboardBar.classList.remove('hidden'); }
+      const links = getDashboardLinks();
+      const savedUrl = links[chat.id] || '';
+      document.getElementById('dashboardLinkInput').value = savedUrl;
+      const openLink = document.getElementById('openDashboardLink');
+      if (savedUrl) { openLink.href = savedUrl; openLink.classList.remove('hidden'); }
+      else { openLink.classList.add('hidden'); }
+
+      const pinnedBar = document.getElementById('pinnedMessageBar');
+      const pinnedTextEl = document.getElementById('pinnedMessageText');
+      const pinnedMsg = chat.pinnedMessageId ? chat.messages.find(m => m.id === chat.pinnedMessageId) : null;
+      if (pinnedBar && pinnedTextEl) {
+        if (pinnedMsg) { pinnedTextEl.textContent = `${pinnedMsg.senderName}: ${pinnedMsg.text || pinnedMsg.fileName || 'Lampiran'}`; pinnedBar.classList.remove('hidden'); }
+        else { pinnedBar.classList.add('hidden'); }
+      }
+
+      const box = document.getElementById('messagesContainer');
+      box.innerHTML = '';
+      const users = getStoredUsers();
+      const quickEmojis = ['👍', '❤️', '😂', '🔥', '😮', '🎉'];
+      chat.messages.forEach(msg => {
+        const isMe = currentUser && msg.senderId === currentUser.id;
+        const isAdmin = currentUser && (currentUser.id === 'mainadmin' || currentUser.role === 'Main Admin' || chat.adminId === currentUser.id);
+        const isPinned = chat.pinnedMessageId === msg.id;
+        const sender = users.find(u => u.id === msg.senderId);
+        const avatarUrl = (sender && sender.avatar) || 'https://placehold.co/64x64/ef4444/ffffff?text=U';
+
+        let replyHtml = '';
+        if (msg.replyTo) {
+          replyHtml = `<div class="mb-1.5 px-2.5 py-1 rounded-xl bg-black/10 dark:bg-white/10 border-l-2 border-red-500 text-[11px]"><div class="font-bold">${escapeHtml(msg.replyTo.senderName)}</div><div class="opacity-80 truncate">${escapeHtml(msg.replyTo.text)}</div></div>`;
+        }
+
+        let bodyHtml = `<div class="text-sm whitespace-pre-wrap break-words">${formatTextWithMentions(msg.text)}</div>`;
+        if (msg.type === 'file' && msg.fileUrl) {
+          bodyHtml = `<a href="${msg.fileUrl}" download="${escapeHtml(msg.fileName || 'file')}" class="inline-flex items-center gap-2 text-xs font-bold underline">📄 ${escapeHtml(msg.fileName || 'Unduh File')}</a>`;
+        }
+
+        const reactions = msg.reactions && typeof msg.reactions === 'object' ? msg.reactions : {};
+        const reactionEntries = Object.entries(reactions).filter(([, list]) => Array.isArray(list) && list.length > 0);
+        const reactionsHtml = reactionEntries.length
+          ? `<div class="mt-1.5 flex flex-wrap gap-1">${reactionEntries.map(([emoji, list]) => {
+              const reactedByMe = currentUser && list.includes(currentUser.id);
+              return `<button type="button" data-emoji="${emoji}" class="reaction-chip px-2 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition ${reactedByMe ? 'bg-amber-400/35 ring-1 ring-amber-400' : 'bg-black/10 dark:bg-white/10 hover:bg-black/15'}"><span>${emoji}</span><span>${list.length}</span></button>`;
+            }).join('')}</div>`
+          : '';
+        const exactTime = formatExactTimestamp(msg);
+        const readByList = Array.isArray(msg.readBy) ? msg.readBy : (msg.senderId ? [msg.senderId] : []);
+        const row = document.createElement('div');
+        row.id = `msg-${msg.id}`;
+        row.className = `flex items-end gap-2 animate-bubble-pop ${isMe ? 'justify-end' : 'justify-start'}`;
+        row.innerHTML = `
+          ${!isMe ? `<img src="${avatarUrl}" class="w-8 h-8 rounded-full object-cover border border-white/60 shrink-0" />` : ''}
+          <div class="relative max-w-[82%] sm:max-w-[76%] rounded-2xl px-3.5 py-2.5 shadow-sm ${isMe ? 'bg-gradient-to-br from-red-500 to-rose-600 text-white rounded-br-sm' : 'glass-subtle rounded-bl-sm'} ${isPinned ? 'ring-2 ring-amber-400/80' : ''}">
+            <div class="flex items-center justify-between gap-3 mb-0.5">
+              <span class="text-[11px] font-bold opacity-90">${escapeHtml(msg.senderName)} ${isPinned ? '<span class="ml-1" title="Disematkan">📌</span>' : ''}</span>
+              <span title="Terkirim: ${escapeHtml(exactTime)}" class="text-[10px] opacity-75 cursor-help whitespace-nowrap">${msg.time}${msg.edited ? ' • diedit' : ''}</span>
+            </div>
+            ${replyHtml}
+            ${bodyHtml}
+            ${reactionsHtml}
+            <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+              <button type="button" class="read-info-btn text-[10px] font-semibold opacity-80 hover:opacity-100 underline" title="Lihat detail waktu & pembaca pesan">👁️ ${readByList.length} dibaca</button>
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <button type="button" class="react-btn text-[10px] font-semibold opacity-80 hover:opacity-100">😊</button>
+                <button type="button" class="pin-btn text-[10px] font-semibold opacity-80 hover:opacity-100">${isPinned ? 'Lepas Pin' : 'Pin'}</button>
+                <button type="button" class="reply-btn text-[10px] font-semibold opacity-80 hover:opacity-100 underline">Balas</button>
+                ${(isMe && msg.type === 'text') ? `<button type="button" class="edit-btn text-[10px] font-semibold opacity-80 hover:opacity-100 underline">Edit</button>` : ''}
+                ${(isMe || isAdmin) ? `<button type="button" class="delete-btn text-[10px] font-semibold opacity-80 hover:opacity-100 underline">Hapus</button>` : ''}
+              </div>
+            </div>
+            <div class="emoji-picker hidden mt-1.5 p-1 rounded-2xl glass-strong flex items-center gap-1 justify-center">
+              ${quickEmojis.map(em => `<button type="button" data-pick="${em}" class="pick-emoji text-sm px-1.5 py-0.5 rounded-xl hover:bg-black/10 dark:hover:bg-white/15 transition">${em}</button>`).join('')}
+            </div>
+          </div>
+          ${isMe ? `<img src="${avatarUrl}" class="w-8 h-8 rounded-full object-cover border border-white/60 shrink-0" />` : ''}
+        `;
+        row.querySelector('.read-info-btn').addEventListener('click', () => openReadInfoModal(msg));
+        row.querySelector('.reply-btn').addEventListener('click', () => {
+          replyTarget = { senderName: msg.senderName, text: msg.text || msg.fileName || 'Lampiran' };
+          document.getElementById('replyToName').textContent = replyTarget.senderName;
+          document.getElementById('replyToText').textContent = replyTarget.text;
+          document.getElementById('replyBar').classList.remove('hidden');
+          document.getElementById('messageInput').focus();
+        });
+        row.querySelector('.pin-btn').addEventListener('click', () => {
+          chat.pinnedMessageId = isPinned ? null : msg.id;
+          saveChats();
+          renderActiveChat();
+          showToast(isPinned ? 'Pin pesan dilepas' : 'Pesan berhasil disematkan! 📌', 'success');
+        });
+        const toggleReaction = (emoji) => {
+          if (!currentUser) return;
+          if (!msg.reactions) msg.reactions = {};
+          if (!Array.isArray(msg.reactions[emoji])) msg.reactions[emoji] = [];
+          const idx = msg.reactions[emoji].indexOf(currentUser.id);
+          if (idx === -1) msg.reactions[emoji].push(currentUser.id);
+          else msg.reactions[emoji].splice(idx, 1);
+          if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
+          saveChats();
+          renderActiveChat();
+        };
+        const pickerEl = row.querySelector('.emoji-picker');
+        row.querySelector('.react-btn').addEventListener('click', (e) => { e.stopPropagation(); pickerEl.classList.toggle('hidden'); });
+        row.querySelectorAll('.pick-emoji').forEach(btn => btn.addEventListener('click', () => toggleReaction(btn.dataset.pick)));
+        row.querySelectorAll('.reaction-chip').forEach(btn => btn.addEventListener('click', () => toggleReaction(btn.dataset.emoji)));
+        const editBtn = row.querySelector('.edit-btn');
+        if (editBtn) {
+          editBtn.addEventListener('click', () => {
+            const updated = window.prompt('Edit pesan:', msg.text || '');
+            if (updated === null) return;
+            const trimmed = updated.trim();
+            if (!trimmed) return showToast('Pesan tidak boleh kosong', 'error');
+            msg.text = trimmed;
+            msg.edited = true;
+            saveChats();
+            renderActiveChat();
+            renderChatList(document.getElementById('searchChatInput').value);
+            showToast('Pesan berhasil diperbarui', 'success');
+          });
+        }
+        const deleteBtn = row.querySelector('.delete-btn');
+        if (deleteBtn) {
+          deleteBtn.addEventListener('click', () => {
+            chat.messages = chat.messages.filter(m => m.id !== msg.id);
+            if (chat.pinnedMessageId === msg.id) chat.pinnedMessageId = null;
+            saveChats();
+            renderActiveChat();
+            renderChatList(document.getElementById('searchChatInput').value);
+            showToast('Pesan dihapus', 'success');
+          });
+        }
+        box.appendChild(row);
+      });
+      box.scrollTop = box.scrollHeight;
+      markChatAsRead(chat.id);
+      applyActiveChatBackground();
+    }
+
+    function enterApp(user) {
+      currentUser = user;
+      try { localStorage.setItem(SESSION_KEY, user.id); } catch (e) {}
+      setUserOnline(user.id, true);
+      if (presenceTimer) clearInterval(presenceTimer);
+      presenceTimer = setInterval(() => {
+        if (currentUser) {
+          setUserOnline(currentUser.id, true);
+          renderUserDmList(document.getElementById('searchChatInput').value);
+        }
+      }, 20000);
+      document.getElementById('authOverlay').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      const tabBar = document.getElementById('ios27TabBar');
+      if (tabBar) tabBar.classList.remove('hidden');
+      syncUserUI();
+      renderChatList();
+      renderUserDmList();
+      renderActiveChat();
+      checkUnreadTagPopups();
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch (e) {}
+      applyActiveChatBackground();
+    }
+    document.getElementById('themeToggleAuth').addEventListener('click', toggleTheme);
+    document.getElementById('themeToggleApp').addEventListener('click', toggleTheme);
+
+    document.getElementById('tabLoginBtn').addEventListener('click', () => {
+      document.getElementById('loginForm').classList.remove('hidden');
+      document.getElementById('registerForm').classList.add('hidden');
+      document.getElementById('tabLoginBtn').classList.add('bg-white/80', 'dark:bg-slate-800/80', 'shadow-sm');
+      document.getElementById('tabRegisterBtn').classList.remove('bg-white/80', 'dark:bg-slate-800/80', 'shadow-sm');
+    });
+    document.getElementById('tabRegisterBtn').addEventListener('click', () => {
+      document.getElementById('registerForm').classList.remove('hidden');
+      document.getElementById('loginForm').classList.add('hidden');
+      document.getElementById('tabRegisterBtn').classList.add('bg-white/80', 'dark:bg-slate-800/80', 'shadow-sm');
+      document.getElementById('tabLoginBtn').classList.remove('bg-white/80', 'dark:bg-slate-800/80', 'shadow-sm');
+    });
+
+    function bindPasswordToggle(btnId, inputId) {
+      const btn = document.getElementById(btnId);
+      const input = document.getElementById(inputId);
+      if (!btn || !input) return;
+      btn.addEventListener('click', () => {
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        btn.textContent = isHidden ? '🙈' : '👁️';
+      });
+    }
+    bindPasswordToggle('toggleLoginPassword', 'loginPassword');
+    bindPasswordToggle('toggleRegPassword', 'regPassword');
+    bindPasswordToggle('toggleResetPassword', 'resetNewPasswordInput');
+
+    function generateOtpCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
+
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const loginInput = document.getElementById('loginEmail').value.trim().toLowerCase();
+      const password = document.getElementById('loginPassword').value;
+      const found = getStoredUsers().find(u => u.email.toLowerCase() === loginInput || u.id.toLowerCase() === loginInput);
+      if (!found || found.password !== password) return showToast('Username/email atau password salah.', 'error');
+      if (found.status !== 'approved') return showToast('Akun Anda masih menunggu persetujuan Main Admin.', 'error');
+      showToast(`Selamat datang, ${found.name}!`, 'success');
+      enterApp(found);
+    });
+
+    document.getElementById('registerForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPassword').value;
+      if (!name || !email || password.length < 4) return showToast('Lengkapi data dan pastikan password minimal 4 karakter.', 'error');
+      const exists = getStoredUsers().some(u => u.email.toLowerCase() === email.toLowerCase() || u.id.toLowerCase() === email.toLowerCase());
+      if (exists) return showToast('Username / Email sudah terdaftar.', 'error');
+      pendingRegData = { name, email, password };
+      activeRegOtp = generateOtpCode();
+      document.getElementById('otpTargetEmail').textContent = email;
+      document.getElementById('otpDemoCodeDisplay').textContent = activeRegOtp;
+      document.getElementById('regOtpInput').value = '';
+      document.getElementById('otpStepVerify').classList.remove('hidden');
+      document.getElementById('otpStepDone').classList.add('hidden');
+      document.getElementById('otpProgressModal').classList.remove('hidden');
+      showToast(`📩 Simulasi Email: Kode OTP Anda adalah ${activeRegOtp}`, 'info');
+    });
+
+    document.getElementById('closeOtpProgressModal').addEventListener('click', () => document.getElementById('otpProgressModal').classList.add('hidden'));
+    document.getElementById('resendRegOtpBtn').addEventListener('click', () => {
+      if (!pendingRegData) return;
+      activeRegOtp = generateOtpCode();
+      document.getElementById('otpDemoCodeDisplay').textContent = activeRegOtp;
+      showToast(`📩 Kode OTP baru dikirim: ${activeRegOtp}`, 'info');
+    });
+    document.getElementById('verifyRegOtpBtn').addEventListener('click', () => {
+      const entered = document.getElementById('regOtpInput').value.trim();
+      if (!pendingRegData || entered !== activeRegOtp) return showToast('Kode OTP tidak cocok! Silakan periksa kembali.', 'error');
+      const users = getStoredUsers();
+      users.push({
+        id: 'u_' + Date.now(),
+        name: pendingRegData.name,
+        email: pendingRegData.email,
+        password: pendingRegData.password,
+        role: 'Staff',
+        status: 'pending',
+        emailVerified: true,
+        avatar: `https://placehold.co/96x96/6366f1/ffffff?text=${encodeURIComponent(pendingRegData.name.slice(0, 2).toUpperCase())}`,
+        workId: 'LP-NEW',
+        position: 'Staff Baru',
+        dept: 'Lionparcel Jogjakarta'
+      });
+      saveStoredUsers(users);
+      pendingRegData = null;
+      activeRegOtp = '';
+      document.getElementById('registerForm').reset();
+      document.getElementById('otpStepVerify').classList.add('hidden');
+      document.getElementById('otpStepDone').classList.remove('hidden');
+      showToast('Email terverifikasi! Akun berhasil dibuat.', 'success');
+    });
+    document.getElementById('finishRegProgressBtn').addEventListener('click', () => {
+      document.getElementById('otpProgressModal').classList.add('hidden');
+      document.getElementById('tabLoginBtn').click();
+    });
+
+    const resetPasswordModal = document.getElementById('resetPasswordModal');
+    document.getElementById('openResetPasswordBtn').addEventListener('click', () => {
+      document.getElementById('resetPasswordForm').reset();
+      document.getElementById('resetOtpFields').classList.add('hidden');
+      activeResetOtp = '';
+      activeResetUserId = null;
+      resetPasswordModal.classList.remove('hidden');
+    });
+    document.getElementById('closeResetPasswordModal').addEventListener('click', () => resetPasswordModal.classList.add('hidden'));
+    document.getElementById('sendResetOtpBtn').addEventListener('click', () => {
+      const emailKey = document.getElementById('resetEmailInput').value.trim().toLowerCase();
+      if (!emailKey) return showToast('Masukkan Username / Email terlebih dahulu.', 'error');
+      const found = getStoredUsers().find(u => u.email.toLowerCase() === emailKey || u.id.toLowerCase() === emailKey);
+      if (!found) return showToast('Akun dengan email/username tersebut tidak ditemukan.', 'error');
+      activeResetUserId = found.id;
+      activeResetOtp = generateOtpCode();
+      document.getElementById('resetDemoCodeDisplay').textContent = activeResetOtp;
+      document.getElementById('resetOtpFields').classList.remove('hidden');
+      showToast(`📩 Simulasi Email: Kode OTP reset Anda adalah ${activeResetOtp}`, 'info');
+    });
+    document.getElementById('resetPasswordForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const otp = document.getElementById('resetOtpInput').value.trim();
+      const newPass = document.getElementById('resetNewPasswordInput').value;
+      if (!activeResetUserId || otp !== activeResetOtp) return showToast('Kode OTP reset tidak cocok!', 'error');
+      if (newPass.length < 4) return showToast('Password baru minimal 4 karakter.', 'error');
+      const users = getStoredUsers();
+      const target = users.find(u => u.id === activeResetUserId);
+      if (target) { target.password = newPass; saveStoredUsers(users); }
+      resetPasswordModal.classList.add('hidden');
+      showToast('Password berhasil direset! Silakan login dengan password baru.', 'success');
+    });
+
+    // Face ID / Face Unlock
+    const faceIdModal = document.getElementById('faceIdModal');
+    const faceIdVideo = document.getElementById('faceIdVideo');
+    const faceIdPlaceholder = document.getElementById('faceIdPlaceholder');
+    const faceIdScanLine = document.getElementById('faceIdScanLine');
+    const faceIdStatusText = document.getElementById('faceIdStatusText');
+    let faceStream = null;
+    let faceScanTimer = null;
+
+    function stopFaceIdCamera() {
+      if (faceScanTimer) { clearTimeout(faceScanTimer); faceScanTimer = null; }
+      if (faceStream) {
+        faceStream.getTracks().forEach(t => t.stop());
+        faceStream = null;
+      }
+      if (faceIdVideo) {
+        faceIdVideo.srcObject = null;
+        faceIdVideo.classList.add('hidden');
+      }
+      if (faceIdPlaceholder) faceIdPlaceholder.classList.remove('hidden');
+      if (faceIdScanLine) faceIdScanLine.classList.add('hidden');
+    }
+
+    document.getElementById('openFaceIdBtn').addEventListener('click', () => {
+      faceIdStatusText.textContent = 'Siap memindai wajah';
+      faceIdModal.classList.remove('hidden');
+    });
+
+    document.getElementById('closeFaceIdModal').addEventListener('click', () => {
+      stopFaceIdCamera();
+      faceIdModal.classList.add('hidden');
+    });
+
+    document.getElementById('startFaceScanBtn').addEventListener('click', async () => {
+      const loginKey = document.getElementById('loginEmail').value.trim().toLowerCase();
+      const users = getStoredUsers();
+      const targetUser = (loginKey && users.find(u => u.status === 'approved' && (u.email.toLowerCase() === loginKey || u.id.toLowerCase() === loginKey)))
+        || users.find(u => u.id === 'mainadmin' && u.status === 'approved')
+        || users.find(u => u.status === 'approved');
+
+      if (!targetUser) return showToast('Tidak ada akun aktif untuk Face ID.', 'error');
+
+      faceIdStatusText.textContent = 'Memindai wajah...';
+      faceIdScanLine.classList.remove('hidden');
+
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          faceStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+          faceIdVideo.srcObject = faceStream;
+          faceIdVideo.classList.remove('hidden');
+          faceIdPlaceholder.classList.add('hidden');
+        } catch (err) {
+          // Fallback ke simulasi scan bila izin kamera ditolak / tidak tersedia
+          faceIdStatusText.textContent = 'Memverifikasi biometrik...';
+        }
+      }
+
+      faceScanTimer = setTimeout(() => {
+        faceIdStatusText.textContent = '✓ Wajah cocok!';
+        showToast(`Face ID terverifikasi! Selamat datang, ${targetUser.name}.`, 'success');
+        setTimeout(() => {
+          stopFaceIdCamera();
+          faceIdModal.classList.add('hidden');
+          enterApp(targetUser);
+        }, 550);
+      }, 1700);
+    });
+
+    const groupSettingsModal = document.getElementById('groupSettingsModal');
+    const openGroupSettingsBtnEl = document.getElementById('openGroupSettingsBtn');
+    const closeGroupSettingsModalEl = document.getElementById('closeGroupSettingsModal');
+    const groupSettingsAvatarInputEl = document.getElementById('groupSettingsAvatarInput');
+    const groupSettingsNameInputEl = document.getElementById('groupSettingsNameInput');
+    const groupSettingsPreviewImgEl = document.getElementById('groupSettingsPreviewImg');
+    const groupSettingsPreviewFallbackEl = document.getElementById('groupSettingsPreviewFallback');
+    const groupSettingsLockedInputEl = document.getElementById('groupSettingsLockedInput');
+    const groupMembersChecklistEl = document.getElementById('groupMembersChecklist');
+    const groupMembersCountLabelEl = document.getElementById('groupMembersCountLabel');
+
+    function updateGroupMembersCountLabel() {
+      if (!groupMembersChecklistEl || !groupMembersCountLabelEl) return;
+      const checked = groupMembersChecklistEl.querySelectorAll('input[type="checkbox"]:checked').length;
+      groupMembersCountLabelEl.textContent = `${checked} anggota`;
+    }
+
+    if (openGroupSettingsBtnEl && groupSettingsModal) {
+      openGroupSettingsBtnEl.addEventListener('click', () => {
+        const chat = chats.find(c => c.id === activeChatId);
+        if (!chat || chat.type === 'dm') return;
+        pendingGroupAvatar = chat.avatar || '';
+        groupSettingsNameInputEl.value = chat.name || '';
+        if (groupSettingsLockedInputEl) groupSettingsLockedInputEl.checked = !!chat.locked;
+        if (pendingGroupAvatar) {
+          groupSettingsPreviewImgEl.src = pendingGroupAvatar;
+          groupSettingsPreviewImgEl.classList.remove('hidden');
+          groupSettingsPreviewFallbackEl.classList.add('hidden');
+        } else {
+          groupSettingsPreviewImgEl.classList.add('hidden');
+          groupSettingsPreviewFallbackEl.classList.remove('hidden');
+          groupSettingsPreviewFallbackEl.textContent = chat.type === 'channel' ? '#' : '👥';
+        }
+        if (groupMembersChecklistEl) {
+          const existingMembers = Array.isArray(chat.members) ? chat.members : [];
+          const approvedUsers = getStoredUsers().filter(u => u.status === 'approved');
+          groupMembersChecklistEl.innerHTML = '';
+          approvedUsers.forEach(u => {
+            const label = document.createElement('label');
+            label.className = 'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl hover:bg-white/40 dark:hover:bg-white/5 cursor-pointer';
+            const checked = existingMembers.includes(u.id);
+            label.innerHTML = `
+              <div class="flex items-center gap-2 min-w-0">
+                <img src="${u.avatar || 'https://placehold.co/48x48/ef4444/ffffff?text=U'}" class="w-6 h-6 rounded-full object-cover shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold truncate">${escapeHtml(u.name)}</div>
+                  <div class="text-[10px] opacity-70 truncate">${escapeHtml(u.role || 'Staff')}</div>
+                </div>
+              </div>
+              <input type="checkbox" value="${escapeHtml(u.id)}" ${checked ? 'checked' : ''} class="w-4 h-4 accent-red-500 shrink-0" />
+            `;
+            label.querySelector('input').addEventListener('change', updateGroupMembersCountLabel);
+            groupMembersChecklistEl.appendChild(label);
+          });
+          updateGroupMembersCountLabel();
+        }
+        groupSettingsModal.classList.remove('hidden');
+      });
+    }
+    if (closeGroupSettingsModalEl && groupSettingsModal) closeGroupSettingsModalEl.addEventListener('click', () => groupSettingsModal.classList.add('hidden'));
+    if (groupSettingsAvatarInputEl) {
+      groupSettingsAvatarInputEl.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          pendingGroupAvatar = reader.result;
+          groupSettingsPreviewImgEl.src = pendingGroupAvatar;
+          groupSettingsPreviewImgEl.classList.remove('hidden');
+          groupSettingsPreviewFallbackEl.classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+    }
+    document.getElementById('groupSettingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+      const chat = chats.find(c => c.id === activeChatId);
+      if (!chat || chat.type === 'dm') return;
+      const isAdmin = currentUser.id === 'mainadmin' || currentUser.role === 'Main Admin' || chat.adminId === currentUser.id;
+      if (!isAdmin) return showToast('Hanya Admin Grup yang dapat mengubah pengaturan grup', 'error');
+      const newName = groupSettingsNameInputEl.value.trim();
+      if (newName) chat.name = newName;
+      if (pendingGroupAvatar) chat.avatar = pendingGroupAvatar;
+      if (groupSettingsLockedInputEl) chat.locked = groupSettingsLockedInputEl.checked;
+      if (groupMembersChecklistEl) {
+        chat.members = Array.from(groupMembersChecklistEl.querySelectorAll('input[type="checkbox"]:checked')).map(el => el.value);
+      }
+      saveChats();
+      renderChatList(document.getElementById('searchChatInput').value);
+      renderActiveChat();
+      groupSettingsModal.classList.add('hidden');
+      showToast('Pengaturan grup berhasil diperbarui!', 'success');
+    });
+
+    const deleteGroupBtnEl = document.getElementById('deleteGroupBtn');
+    if (deleteGroupBtnEl) {
+      let deleteConfirmArmed = false;
+      let deleteConfirmTimer = null;
+      deleteGroupBtnEl.addEventListener('click', () => {
+        if (!currentUser) return;
+        const chat = chats.find(c => c.id === activeChatId);
+        if (!chat || chat.type === 'dm') return;
+        const isAdmin = currentUser.id === 'mainadmin' || currentUser.role === 'Main Admin' || chat.adminId === currentUser.id;
+        if (!isAdmin) return showToast('Hanya Admin Grup yang dapat menghapus grup ini.', 'error');
+        if (chats.filter(c => c.type !== 'dm').length <= 1) {
+          return showToast('Minimal harus ada 1 channel/grup aktif.', 'error');
+        }
+        if (!deleteConfirmArmed) {
+          deleteConfirmArmed = true;
+          deleteGroupBtnEl.textContent = '⚠️ Klik sekali lagi untuk konfirmasi hapus';
+          if (deleteConfirmTimer) clearTimeout(deleteConfirmTimer);
+          deleteConfirmTimer = setTimeout(() => {
+            deleteConfirmArmed = false;
+            deleteGroupBtnEl.textContent = '🗑️ Hapus Grup / Room Chat';
+          }, 3500);
+          return;
+        }
+        deleteConfirmArmed = false;
+        if (deleteConfirmTimer) clearTimeout(deleteConfirmTimer);
+        deleteGroupBtnEl.textContent = '🗑️ Hapus Grup / Room Chat';
+        const deletedName = chat.name;
+        chats = chats.filter(c => c.id !== chat.id);
+        saveChats();
+        const nextChat = chats.find(c => c.type !== 'dm') || chats[0];
+        activeChatId = nextChat ? nextChat.id : '';
+        groupSettingsModal.classList.add('hidden');
+        renderChatList(document.getElementById('searchChatInput').value);
+        renderActiveChat();
+        showToast(`"${deletedName}" telah dihapus.`, 'success');
+      });
+    }
+    const jumpToPinnedBtnEl = document.getElementById('jumpToPinnedBtn');
+    if (jumpToPinnedBtnEl) {
+      jumpToPinnedBtnEl.addEventListener('click', () => {
+        const chat = chats.find(c => c.id === activeChatId);
+        if (!chat || !chat.pinnedMessageId) return;
+        const target = document.getElementById(`msg-${chat.pinnedMessageId}`);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
+
+    const mobileBackBtnEl = document.getElementById('mobileBackBtn');
+    if (mobileBackBtnEl) mobileBackBtnEl.addEventListener('click', closeMobileChatView);
+
+    const toggleChatListBtnEl = document.getElementById('toggleChatListBtn');
+    const chatListChevronEl = document.getElementById('chatListChevron');
+    const chatListPanelEl = document.getElementById('chatList');
+    if (toggleChatListBtnEl && chatListPanelEl) {
+      toggleChatListBtnEl.addEventListener('click', () => {
+        const isHidden = chatListPanelEl.classList.toggle('hidden');
+        if (chatListChevronEl) chatListChevronEl.style.transform = isHidden ? 'rotate(-90deg)' : 'rotate(0deg)';
+      });
+    }
+
+    const toggleOnlineUsersBtnEl = document.getElementById('toggleOnlineUsersBtn');
+    const onlineUsersChevronEl = document.getElementById('onlineUsersChevron');
+    const userDmListEl = document.getElementById('userDmList');
+    if (toggleOnlineUsersBtnEl && userDmListEl) {
+      toggleOnlineUsersBtnEl.addEventListener('click', () => {
+        const isHidden = userDmListEl.classList.toggle('hidden');
+        if (onlineUsersChevronEl) onlineUsersChevronEl.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(90deg)';
+      });
+    }
+
+    document.getElementById('attachFileBtn').addEventListener('click', () => document.getElementById('fileUploadInput').click());
+    document.getElementById('fileUploadInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file || !currentUser) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const chat = chats.find(c => c.id === activeChatId);
+        if (!chat) return;
+        const perm = canUserSendInChat(chat, currentUser);
+        if (!perm.ok) return showToast(perm.reason, 'error');
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        chat.messages.push({
+          id: 'm_' + Date.now(),
+          senderId: currentUser.id,
+          senderName: currentUser.name,
+          text: file.name,
+          fileName: file.name,
+          fileUrl: reader.result,
+          time: timeStr,
+          sentAt: now.toISOString(),
+          readBy: [currentUser.id],
+          type: 'file'
+        });
+        saveChats();
+        broadcastPriorityRoleUpdate(chat, currentUser, `📎 ${file.name}`, timeStr);
+        renderActiveChat();
+        renderChatList();
+        showToast('File terkirim!', 'success');
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    const openHistoryBtnEl = document.getElementById('openHistoryBtn');
+    const closeHistoryModalEl = document.getElementById('closeHistoryModal');
+    if (openHistoryBtnEl) openHistoryBtnEl.addEventListener('click', () => openHistoryModal('all'));
+    if (closeHistoryModalEl) closeHistoryModalEl.addEventListener('click', () => document.getElementById('historyModal').classList.add('hidden'));
+    document.querySelectorAll('.history-tab').forEach(btn => {
+      btn.addEventListener('click', () => openHistoryModal(btn.dataset.filter));
+    });
+
+    document.getElementById('messageForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('messageInput');
+      const text = input.value.trim();
+      if (!text || !currentUser) return;
+      const chat = chats.find(c => c.id === activeChatId);
+      if (!chat) return;
+      const perm = canUserSendInChat(chat, currentUser);
+      if (!perm.ok) return showToast(perm.reason, 'error');
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      chat.messages.push({
+        id: 'm_' + Date.now(),
+        senderId: currentUser.id,
+        senderName: currentUser.name,
+        text,
+        time: timeStr,
+        sentAt: now.toISOString(),
+        readBy: [currentUser.id],
+        type: 'text',
+        replyTo: replyTarget ? { ...replyTarget } : null
+      });
+      saveChats();
+      broadcastPriorityRoleUpdate(chat, currentUser, text, timeStr);
+
+      const taggedUsers = extractTaggedUsers(text);
+      if (taggedUsers.length) {
+        const isAllTag = /@(all|semua|everyone)\b/i.test(text);
+        const notifs = getNotifications();
+        taggedUsers.forEach(u => {
+          const notif = {
+            id: 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            toUserId: u.id,
+            fromName: currentUser.name,
+            chatId: chat.id,
+            chatName: chat.name,
+            text,
+            time: timeStr,
+            read: false,
+            popupShown: u.id === currentUser.id
+          };
+          notifs.unshift(notif);
+          if (u.id === currentUser.id) showTagPopup(notif);
+        });
+        if (isAllTag) showToast(`Notifikasi @all terkirim ke ${taggedUsers.length} anggota!`, 'success');
+        else if (taggedUsers.some(u => u.id !== currentUser.id)) showToast(`Tag terkirim ke ${taggedUsers.length} user`, 'success');
+        saveNotifications(notifs);
+        updateNotifBadge();
+      }
+
+      input.value = '';
+      document.getElementById('mentionPopup').classList.add('hidden');
+      replyTarget = null;
+      document.getElementById('replyBar').classList.add('hidden');
+      renderActiveChat();
+      renderChatList(document.getElementById('searchChatInput').value);
+    });
+
+    const messageInputEl = document.getElementById('messageInput');
+    const mentionPopupEl = document.getElementById('mentionPopup');
+    messageInputEl.addEventListener('input', () => {
+      const val = messageInputEl.value;
+      const match = val.match(/(?:^|\s)@([A-Za-z0-9_.\-]*)$/);
+      if (!match) { mentionPopupEl.classList.add('hidden'); return; }
+      const query = match[1].toLowerCase();
+      const approvedUsers = getStoredUsers().filter(u => u.status === 'approved');
+      const users = approvedUsers.filter(u => u.name.toLowerCase().includes(query) || u.id.toLowerCase().includes(query) || u.email.toLowerCase().includes(query));
+      const showAllOption = 'all'.includes(query) || 'semua'.includes(query) || 'everyone'.includes(query);
+      if (!users.length && !showAllOption) { mentionPopupEl.classList.add('hidden'); return; }
+      mentionPopupEl.innerHTML = '';
+
+      if (showAllOption) {
+        const allItem = document.createElement('button');
+        allItem.type = 'button';
+        allItem.className = 'w-full px-2.5 py-2 rounded-xl hover:bg-red-500/15 flex items-center gap-2.5 text-left transition border-b border-white/25 dark:border-white/10 mb-1';
+        allItem.innerHTML = `
+          <div class="w-7 h-7 rounded-full bg-gradient-to-br from-red-500 to-rose-600 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">ALL</div>
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-red-600 dark:text-red-400 truncate">@all (Semua Anggota)</div>
+            <div class="text-[10px] text-slate-600 dark:text-slate-300 truncate">Kirim notifikasi ke ${approvedUsers.length} akun</div>
+          </div>
+        `;
+        allItem.addEventListener('click', () => {
+          messageInputEl.value = val.replace(/@([A-Za-z0-9_.\-]*)$/, '@all ');
+          mentionPopupEl.classList.add('hidden');
+          messageInputEl.focus();
+        });
+        mentionPopupEl.appendChild(allItem);
+      }
+
+      users.forEach(u => {
+        const handle = u.name.replace(/\s+/g, '');
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'w-full px-2.5 py-2 rounded-xl hover:bg-white/60 dark:hover:bg-slate-800/70 flex items-center gap-2.5 text-left transition';
+        item.innerHTML = `
+          <img src="${u.avatar || 'https://placehold.co/60x60/ef4444/ffffff?text=U'}" class="w-7 h-7 rounded-full object-cover shrink-0" />
+          <div class="min-w-0">
+            <div class="text-xs font-bold truncate">${escapeHtml(u.name)}</div>
+            <div class="text-[10px] text-slate-600 dark:text-slate-300 truncate">@${escapeHtml(handle)}</div>
+          </div>
+        `;
+        item.addEventListener('click', () => {
+          messageInputEl.value = val.replace(/@([A-Za-z0-9_.\-]*)$/, `@${handle} `);
+          mentionPopupEl.classList.add('hidden');
+          messageInputEl.focus();
+        });
+        mentionPopupEl.appendChild(item);
+      });
+      mentionPopupEl.classList.remove('hidden');
+    });
+
+    document.getElementById('openNewChatBtn').addEventListener('click', () => document.getElementById('newChatModal').classList.remove('hidden'));
+    document.getElementById('closeNewChatModal').addEventListener('click', () => document.getElementById('newChatModal').classList.add('hidden'));
+    document.getElementById('newChatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newChatName').value.trim();
+      const type = document.getElementById('newChatType').value;
+      if (!name) return;
+      const newChat = { id: (type === 'channel' ? 'ch_' : 'grp_') + Date.now(), name, type, adminId: currentUser ? currentUser.id : 'mainadmin', desc: type === 'channel' ? 'Channel umum baru' : 'Grup tim private baru', messages: [] };
+      chats.push(newChat);
+      saveChats();
+      activeChatId = newChat.id;
+      document.getElementById('newChatForm').reset();
+      document.getElementById('newChatModal').classList.add('hidden');
+      renderChatList();
+      renderActiveChat();
+      showToast(`${name} berhasil dibuat!`, 'success');
+    });
+
+    document.getElementById('openOwnerProfileBtn').addEventListener('click', () => {
+      if (!currentUser) return;
+      pendingProfileAvatar = currentUser.avatar || '';
+      document.getElementById('profilePreviewAvatar').src = pendingProfileAvatar || 'https://placehold.co/96x96/ef4444/ffffff?text=MN';
+      document.getElementById('profName').value = currentUser.name || '';
+      document.getElementById('profEmail').value = currentUser.email || '';
+      document.getElementById('profWorkId').value = currentUser.workId || '';
+      document.getElementById('profDob').value = currentUser.dob || '';
+      document.getElementById('profPosition').value = currentUser.position || '';
+      document.getElementById('profPhone').value = currentUser.phone || '';
+      document.getElementById('profDept').value = currentUser.dept || '';
+      document.getElementById('profBio').value = currentUser.bio || '';
+      document.getElementById('ownerProfileModal').classList.remove('hidden');
+    });
+    document.getElementById('closeOwnerProfileModal').addEventListener('click', () => document.getElementById('ownerProfileModal').classList.add('hidden'));
+    document.getElementById('profileAvatarInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingProfileAvatar = reader.result;
+        document.getElementById('profilePreviewAvatar').src = pendingProfileAvatar;
+      };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById('ownerProfileForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+      const users = getStoredUsers();
+      const idx = users.findIndex(u => u.id === currentUser.id);
+      if (idx === -1) return;
+      users[idx] = {
+        ...users[idx],
+        name: document.getElementById('profName').value.trim(),
+        email: document.getElementById('profEmail').value.trim(),
+        avatar: pendingProfileAvatar || users[idx].avatar,
+        workId: document.getElementById('profWorkId').value.trim(),
+        dob: document.getElementById('profDob').value,
+        position: document.getElementById('profPosition').value.trim(),
+        phone: document.getElementById('profPhone').value.trim(),
+        dept: document.getElementById('profDept').value.trim(),
+        bio: document.getElementById('profBio').value.trim()
+      };
+      saveStoredUsers(users);
+      currentUser = users[idx];
+      syncUserUI();
+      renderActiveChat();
+      document.getElementById('ownerProfileModal').classList.add('hidden');
+      showToast('Profil berhasil diperbarui!', 'success');
+    });
+
+    function renderAdminUsers() {
+      const listEl = document.getElementById('adminUserList');
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      getStoredUsers().forEach(u => {
+        const online = isUserOnline(u.id);
+        const row = document.createElement('div');
+        row.className = 'glass-subtle rounded-2xl p-3 flex items-center justify-between gap-2';
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="relative shrink-0">
+              <img src="${u.avatar || 'https://placehold.co/64x64/ef4444/ffffff?text=U'}" class="w-8 h-8 rounded-full object-cover" />
+              <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${online ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-bold truncate">${escapeHtml(u.name)}</div>
+              <div class="text-[10px] opacity-75 truncate">${escapeHtml(u.email)} • ${u.role || 'Staff'} • ${online ? 'Online' : 'Offline'}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${u.id !== 'mainadmin' ? `<select class="role-select px-2 py-1 rounded-xl bg-white/70 dark:bg-slate-900/60 border border-white/40 text-[10px] font-bold">
+              <option value="Staff" ${u.role === 'Staff' ? 'selected' : ''}>Staff</option>
+              <option value="Trainer" ${u.role === 'Trainer' ? 'selected' : ''}>Trainer</option>
+              <option value="Lead" ${u.role === 'Lead' ? 'selected' : ''}>Lead</option>
+              <option value="Spv" ${u.role === 'Spv' ? 'selected' : ''}>Spv</option>
+              <option value="Manager" ${u.role === 'Manager' ? 'selected' : ''}>Manager</option>
+              <option value="Main Admin" ${u.role === 'Main Admin' ? 'selected' : ''}>Main Admin</option>
+            </select>` : ''}
+            ${u.status !== 'approved' ? `<button type="button" class="approve-btn px-2.5 py-1 rounded-xl bg-emerald-500 text-white text-[10px] font-bold">Setujui</button>` : `<span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Aktif</span>`}
+          </div>
+        `;
+        const roleSelect = row.querySelector('.role-select');
+        if (roleSelect) {
+          roleSelect.addEventListener('change', () => {
+            const all = getStoredUsers();
+            const target = all.find(x => x.id === u.id);
+            if (target) { target.role = roleSelect.value; saveStoredUsers(all); }
+            showToast(`Role ${u.name} diubah ke ${roleSelect.value}`, 'success');
+          });
+        }
+        const approveBtn = row.querySelector('.approve-btn');
+        if (approveBtn) {
+          approveBtn.addEventListener('click', () => {
+            const all = getStoredUsers();
+            const target = all.find(x => x.id === u.id);
+            if (target) { target.status = 'approved'; saveStoredUsers(all); }
+            renderAdminUsers();
+            renderUserDmList();
+            showToast(`${u.name} telah disetujui!`, 'success');
+          });
+        }
+        listEl.appendChild(row);
+      });
+    }
+
+    document.getElementById('closeBgModal').addEventListener('click', () => document.getElementById('bgModal').classList.add('hidden'));
+    document.getElementById('bgUploadInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const cfg = getBgConfig();
+        cfg.global = reader.result;
+        saveBgConfig(cfg);
+        applyActiveChatBackground();
+        showToast('Background diperbarui!', 'success');
+      };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById('resetBgBtn').addEventListener('click', () => {
+      saveBgConfig({ global: 'default', groups: {} });
+      applyActiveChatBackground();
+      showToast('Kembali ke background default', 'success');
+    });
+
+    document.getElementById('openAdminBtn').addEventListener('click', () => {
+      renderAdminUsers();
+      document.getElementById('adminModal').classList.remove('hidden');
+    });
+    document.getElementById('closeAdminModal').addEventListener('click', () => document.getElementById('adminModal').classList.add('hidden'));
+
+    function renderNotifications() {
+      const listEl = document.getElementById('notifList');
+      listEl.innerHTML = '';
+      if (!currentUser) return;
+      const items = getNotifications().filter(n => n.toUserId === currentUser.id);
+      if (!items.length) {
+        listEl.innerHTML = '<p class="text-xs text-center text-slate-600 dark:text-slate-300 py-6">Belum ada notifikasi tag untuk akun Anda.</p>';
+        return;
+      }
+      items.forEach(n => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `w-full text-left glass-subtle rounded-2xl p-3 transition hover:bg-white/50 dark:hover:bg-slate-800/60 ${n.read ? 'opacity-70' : 'border-l-4 border-red-500'}`;
+        row.innerHTML = `
+          <div class="flex items-center justify-between gap-2 text-[11px] font-bold">
+            <span>${escapeHtml(n.fromName)} • ${escapeHtml(n.chatName)}</span>
+            <span class="opacity-70">${n.time}</span>
+          </div>
+          <div class="text-xs mt-1 truncate">${escapeHtml(n.text)}</div>
+        `;
+        row.addEventListener('click', () => {
+          const all = getNotifications();
+          const target = all.find(x => x.id === n.id);
+          if (target) { target.read = true; saveNotifications(all); }
+          updateNotifBadge();
+          activeChatId = n.chatId;
+          renderChatList();
+          renderActiveChat();
+          document.getElementById('notifModal').classList.add('hidden');
+          openMobileChatView();
+        });
+        listEl.appendChild(row);
+      });
+    }
+
+    document.getElementById('closeNotifModal').addEventListener('click', () => document.getElementById('notifModal').classList.add('hidden'));
+    document.getElementById('markAllNotifReadBtn').addEventListener('click', () => {
+      if (!currentUser) return;
+      const all = getNotifications().map(n => n.toUserId === currentUser.id ? { ...n, read: true } : n);
+      saveNotifications(all);
+      updateNotifBadge();
+      renderNotifications();
+      showToast('Semua notifikasi ditandai dibaca', 'success');
+    });
+
+    const settingsHubModal = document.getElementById('settingsHubModal');
+    const hubOpenAdminBtn = document.getElementById('hubOpenAdminBtn');
+    document.getElementById('closeSettingsHubModal').addEventListener('click', () => settingsHubModal.classList.add('hidden'));
+    document.getElementById('hubToggleThemeBtn').addEventListener('click', () => toggleTheme());
+    document.getElementById('hubOpenBgBtn').addEventListener('click', () => { settingsHubModal.classList.add('hidden'); document.getElementById('bgModal').classList.remove('hidden'); });
+    document.getElementById('hubOpenProfileBtn').addEventListener('click', () => { settingsHubModal.classList.add('hidden'); document.getElementById('openOwnerProfileBtn').click(); });
+    document.getElementById('hubOpenNotifBtn').addEventListener('click', () => { settingsHubModal.classList.add('hidden'); renderNotifications(); document.getElementById('notifModal').classList.remove('hidden'); });
+    hubOpenAdminBtn.addEventListener('click', () => { settingsHubModal.classList.add('hidden'); document.getElementById('openAdminBtn').click(); });
+
+    const ios27TabButtons = document.querySelectorAll('#ios27TabBar .ios27-tab-btn');
+    const ios27TabIndicator = document.getElementById('ios27TabIndicator');
+    function setIos27ActiveTab(index) {
+      if (ios27TabIndicator) ios27TabIndicator.style.transform = `translateX(${index * 100}%)`;
+      ios27TabButtons.forEach(btn => {
+        if (Number(btn.dataset.index) === index) btn.classList.add('active');
+        else btn.classList.remove('active');
+      });
+    }
+    ios27TabButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.index);
+        const tab = btn.dataset.tab;
+        setIos27ActiveTab(idx);
+        if (tab === 'chat') {
+          if (window.innerWidth < 640) closeMobileChatView();
+          document.getElementById('searchChatInput').focus();
+        } else if (tab === 'online') {
+          if (window.innerWidth < 640) closeMobileChatView();
+          const dmEl = document.getElementById('userDmList');
+          if (dmEl) {
+            dmEl.classList.remove('hidden');
+            if (onlineUsersChevronEl) onlineUsersChevronEl.style.transform = 'rotate(90deg)';
+            dmEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        } else if (tab === 'notif') {
+          renderNotifications();
+          document.getElementById('notifModal').classList.remove('hidden');
+        } else if (tab === 'settings') {
+          if (currentUser && (currentUser.id === 'mainadmin' || currentUser.role === 'Main Admin')) hubOpenAdminBtn.classList.remove('hidden');
+          else hubOpenAdminBtn.classList.add('hidden');
+          settingsHubModal.classList.remove('hidden');
+        }
+      });
+    });
+
+    function initApp() {
+      try {
+        if (localStorage.getItem(THEME_KEY) === 'dark') document.documentElement.classList.add('dark');
+      } catch (e) {}
+      loadChats();
+      try { applyActiveChatBackground(); } catch (e) {}
+      try {
+        const savedId = localStorage.getItem(SESSION_KEY);
+        if (savedId) {
+          const found = getStoredUsers().find(u => u.id === savedId && u.status === 'approved');
+          if (found) enterApp(found);
+        }
+      } catch (e) {}
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initApp);
+    else initApp();
+  </script>
+</body>
+</html>

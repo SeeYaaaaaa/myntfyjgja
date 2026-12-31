@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MyNotify</string>
+    <string name="title_activity_main">MyNotify</string>
+    <string name="package_name">id.lionparcel.mynotify.jogja</string>
+    <string name="custom_url_scheme">id.lionparcel.mynotify.jogja</string>
+</resources>

@@ -1,0 +1,545 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether administrator privileges are active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin marker was provisioned."
+        }
+      },
+      "required": ["enabled", "createdAt"]
+    },
+    "WorkspaceMeta": {
+      "title": "WorkspaceMeta",
+      "description": "Top-level workspace metadata acting as the relational master gate for all subcollections.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the workspace."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workspace metadata was last updated."
+        }
+      },
+      "required": ["name", "ownerId", "createdAt", "updatedAt"]
+    },
+    "MemberPublic": {
+      "title": "MemberPublic",
+      "description": "Non-PII public member directory and online presence profile within a workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Public display name shown in chat."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Staff", "Leader", "Trainer", "Admin"],
+          "description": "Workspace display role (never grants Firestore admin privileges)."
+        },
+        "position": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Job title or position."
+        },
+        "dept": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Department or branch name."
+        },
+        "online": {
+          "type": "boolean",
+          "description": "Whether member is currently online."
+        },
+        "lastSeenMs": {
+          "type": "number",
+          "description": "Client heartbeat epoch milliseconds for presence display."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["ownerId", "displayName", "role", "online", "lastSeenMs", "updatedAt"]
+    },
+    "MemberPrivate": {
+      "title": "MemberPrivate",
+      "description": "Owner-and-admin-only PII profile data isolated from the public member directory.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Private email address."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Private phone number."
+        },
+        "workId": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Employee work identifier."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "updatedAt"]
+    },
+    "Channel": {
+      "title": "Channel",
+      "description": "Workspace channel or group chat room.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Channel or group display name."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["channel", "group"],
+          "description": "Room type."
+        },
+        "desc": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Short room description."
+        },
+        "trainerOnly": {
+          "type": "boolean",
+          "description": "Whether only trainers/admins may post."
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Whether room is locked to admins only."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the creator/admin."
+        },
+        "pinnedMessageId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional ID of currently pinned message."
+        },
+        "dashboardUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional HTTPS dashboard link for this room."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of room creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["name", "type", "trainerOnly", "locked", "ownerId", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Single chat message inside a workspace channel or direct message thread.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of message author."
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name at send time."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Plain text message body."
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Formatted clock string."
+        },
+        "sentAt": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO timestamp string for sorting/display."
+        },
+        "msgType": {
+          "type": "string",
+          "enum": ["text", "file"],
+          "description": "Message payload type."
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Attachment filename metadata when msgType is file."
+        },
+        "reactionsJson": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "Optional compact JSON string of emoji reactions mapped to participant IDs."
+        },
+        "edited": {
+          "type": "boolean",
+          "description": "Whether the message has been edited."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["authorId", "senderName", "text", "time", "sentAt", "msgType", "edited", "createdAt", "updatedAt"]
+    },
+    "DirectMessageThread": {
+      "title": "DirectMessageThread",
+      "description": "Private 1-on-1 direct message thread accessible only to its two participants or an admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of thread creator (must be one of participantIds)."
+        },
+        "participantIds": {
+          "type": "array",
+          "description": "Bounded list of exactly two participant Firebase Auth UIDs."
+        },
+        "participantNames": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Display label combining participant names."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when thread was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when thread was last active."
+        }
+      },
+      "required": ["ownerId", "participantIds", "createdAt", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Targeted mention or leadership notification visible strictly to its recipient or sender/admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the notification sender."
+        },
+        "toUserId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the intended recipient."
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Sender display name."
+        },
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Originating room ID."
+        },
+        "chatName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Originating room name."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Short notification preview text."
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Formatted clock time string."
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Whether the recipient has read this notification."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "toUserId", "fromName", "chatId", "chatName", "text", "time", "read", "createdAt", "updatedAt"]
+    },
+    "OnDutyAgent": {
+      "title": "OnDutyAgent",
+      "description": "Single parsed Agent On Duty schedule row synced realtime across workspace members.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the member who synced the row."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Agent display name."
+        },
+        "team": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Team or division name."
+        },
+        "shiftCode": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Short shift code (e.g., P1, S2, OFF)."
+        },
+        "shiftHours": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Working hours range."
+        },
+        "breakTime": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Scheduled break window."
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Schedule date label."
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Display status (e.g., On Duty, OFF)."
+        },
+        "isOff": {
+          "type": "boolean",
+          "description": "Whether the agent is off duty."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "name", "team", "shiftCode", "shiftHours", "breakTime", "date", "status", "isOff", "updatedAt"]
+    },
+    "ScheduleRecord": {
+      "title": "ScheduleRecord",
+      "description": "Summary metadata of an uploaded Excel/CSV schedule for a channel.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of uploader."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Original spreadsheet filename."
+        },
+        "uploadedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Uploader display name."
+        },
+        "headers": {
+          "type": "array",
+          "description": "Bounded column headers (max 25)."
+        },
+        "rowCount": {
+          "type": "number",
+          "description": "Total number of schedule rows."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of upload."
+        }
+      },
+      "required": ["ownerId", "fileName", "uploadedBy", "headers", "rowCount", "updatedAt"]
+    },
+    "WorkspaceSetting": {
+      "title": "WorkspaceSetting",
+      "description": "Shared workspace live link configuration (e.g. Agent On Duty Google Sheets/CSV link).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the member who created the setting."
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Optional public HTTPS/HTTP link for Agent On Duty data (empty string clears the link)."
+        },
+        "autoRefreshSec": {
+          "type": "number",
+          "enum": [0, 10, 30, 60, 300],
+          "description": "Refresh interval in seconds (0 for Manual)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the member who last updated this link config."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["ownerId", "sourceUrl", "autoRefreshSec", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator marker documents."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMeta" },
+      "description": "Workspace root document governing membership access."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberPublic" },
+      "description": "Public non-PII member directory and online presence."
+    },
+    "/workspaces/{workspaceId}/member_private/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberPrivate" },
+      "description": "Isolated PII profile records restricted to owner and admin."
+    },
+    "/workspaces/{workspaceId}/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/Channel" },
+      "description": "Workspace channels and groups."
+    },
+    "/workspaces/{workspaceId}/channels/{channelId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Individual messages inside a workspace channel."
+    },
+    "/workspaces/{workspaceId}/dms/{dmId}": {
+      "schema": { "$ref": "#/entities/DirectMessageThread" },
+      "description": "Private 1-on-1 direct message threads scoped strictly to participants."
+    },
+    "/workspaces/{workspaceId}/dms/{dmId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside a private direct message thread."
+    },
+    "/workspaces/{workspaceId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Targeted user notifications isolated to recipient, sender, or admin."
+    },
+    "/workspaces/{workspaceId}/on_duty_agents/{agentId}": {
+      "schema": { "$ref": "#/entities/OnDutyAgent" },
+      "description": "Shared Agent On Duty schedule rows synced realtime across devices."
+    },
+    "/workspaces/{workspaceId}/schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ScheduleRecord" },
+      "description": "Bounded metadata for uploaded channel schedules."
+    },
+    "/workspaces/{workspaceId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSetting" },
+      "description": "Shared workspace link settings such as Agent On Duty source URL."
+    }
+  }
+}

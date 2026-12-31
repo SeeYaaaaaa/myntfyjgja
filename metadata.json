@@ -1,0 +1,6 @@
+{
+  "name": "MyNotify — Lionparcel Jogjakarta",
+  "description": "Aplikasi chat kolaborasi tim internal Lionparcel Jogjakarta dengan channel, grup, DM, notifikasi mention, history berkas, dan jadwal WFM Excel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
