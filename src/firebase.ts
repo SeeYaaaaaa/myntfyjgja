@@ -1,9 +1,14 @@
 import { initializeApp, getApps } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  createUserWithEmailAndPassword,
   getAuth,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
 } from 'firebase/auth';
 import {
   doc,
@@ -100,6 +105,45 @@ export async function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider);
 }
 
+export async function registerWithEmail(
+  name: string,
+  email: string,
+  password: string
+) {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  if (name.trim()) {
+    await updateProfile(cred.user, { displayName: name.trim() });
+  }
+  // Omit custom continueUrl so Firebase uses its valid default hosted action handler
+  await sendEmailVerification(cred.user);
+  return cred.user;
+}
+
+export async function resendVerificationEmail() {
+  const user = auth.currentUser;
+  if (!user) {
+    throw Object.assign(new Error('Sesi pendaftaran tidak ditemukan. Silakan daftar ulang.'), {
+      code: 'auth/no-current-user',
+    });
+  }
+  await sendEmailVerification(user);
+}
+
+export async function reloadCurrentAuthUser() {
+  const user = auth.currentUser;
+  if (!user) return null;
+  await user.reload();
+  return auth.currentUser;
+}
+
+export async function signInWithEmail(email: string, password: string) {
+  return signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+export async function sendPasswordReset(email: string) {
+  return sendPasswordResetEmail(auth, email.trim());
+}
+
 export function formatCloudAuthError(error: unknown): {
   cancelled: boolean;
   code: string;
@@ -138,7 +182,70 @@ export function formatCloudAuthError(error: unknown): {
     return {
       cancelled: false,
       code,
-      message: 'Login Google belum diaktifkan di Firebase Console → Authentication.',
+      message:
+        'Metode login Email/Password (atau Google) belum diaktifkan di Firebase Console → Authentication → Sign-in method.',
+    };
+  }
+  if (code === 'auth/email-already-in-use') {
+    return {
+      cancelled: false,
+      code,
+      message: 'Email ini sudah terdaftar. Silakan masuk atau gunakan Lupa Password.',
+    };
+  }
+  if (code === 'auth/invalid-email') {
+    return {
+      cancelled: false,
+      code,
+      message: 'Format alamat email tidak valid.',
+    };
+  }
+  if (code === 'auth/weak-password') {
+    return {
+      cancelled: false,
+      code,
+      message: 'Password terlalu lemah. Gunakan minimal 6 karakter.',
+    };
+  }
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found'
+  ) {
+    return {
+      cancelled: false,
+      code,
+      message: 'Email atau password salah.',
+    };
+  }
+  if (code === 'auth/too-many-requests') {
+    return {
+      cancelled: false,
+      code,
+      message: 'Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.',
+    };
+  }
+  if (code === 'auth/invalid-action-code' || code === 'auth/expired-action-code') {
+    return {
+      cancelled: false,
+      code,
+      message:
+        'Tautan verifikasi email tidak valid atau sudah kedaluwarsa. Kirim ulang email verifikasi.',
+    };
+  }
+  if (code === 'auth/unauthorized-continue-uri' || code === 'auth/missing-continue-uri') {
+    return {
+      cancelled: false,
+      code,
+      message:
+        'Domain tautan verifikasi belum diizinkan di Firebase Auth → Authorized domains.',
+    };
+  }
+  if (code === 'auth/no-current-user') {
+    return {
+      cancelled: false,
+      code,
+      message: 'Sesi pendaftaran tidak ditemukan. Silakan daftar ulang atau masuk.',
     };
   }
   if (code === 'auth/network-request-failed') {

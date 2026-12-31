@@ -3,11 +3,20 @@ import { Cloud, Eye, EyeOff, Moon, ScanFace, Sun, X } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { User } from '../types/chat';
 import {
-  generateOtpCode,
+  formatCloudAuthError,
+  registerWithEmail,
+  reloadCurrentAuthUser,
+  resendVerificationEmail,
+  sendPasswordReset,
+  signInWithEmail,
+} from '../firebase';
+import {
   isDuplicateUserEmail,
   makeInitialsAvatar,
-  sanitizeOtpInput,
 } from '../utils/chatLogic';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ADMIN_BOOTSTRAP_EMAIL = 'agungsamudroo@gmail.com';
 
 interface AuthScreenProps {
   users: User[];
@@ -20,6 +29,7 @@ interface AuthScreenProps {
   onLoginSuccess: (user: User) => void;
   onRegisterUser: (newUser: User) => void;
   onResetPassword: (userId: string, newPassword: string) => void;
+  onAuthVerified?: () => void;
   onToast: (message: string, type?: 'info' | 'success' | 'error') => void;
 }
 
@@ -34,6 +44,7 @@ export function AuthScreen({
   onLoginSuccess,
   onRegisterUser,
   onResetPassword,
+  onAuthVerified,
   onToast,
 }: AuthScreenProps) {
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
@@ -42,33 +53,34 @@ export function AuthScreen({
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [loginBusy, setLoginBusy] = useState(false);
 
   // Register state
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
+  const [regBusy, setRegBusy] = useState(false);
+  const [regError, setRegError] = useState<string | null>(null);
 
-  // OTP Register Modal state
-  const [otpModalOpen, setOtpModalOpen] = useState(false);
-  const [otpStep, setOtpStep] = useState<'verify' | 'done'>('verify');
+  // Real Firebase Email Verification Modal state
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+  const [verifyStep, setVerifyStep] = useState<'verify' | 'done'>('verify');
   const [pendingReg, setPendingReg] = useState<{
+    uid?: string;
     name: string;
     email: string;
-    password: string;
   } | null>(null);
-  const [activeRegOtp, setActiveRegOtp] = useState('');
-  const [regOtpInput, setRegOtpInput] = useState('');
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [verifyModalError, setVerifyModalError] = useState<string | null>(null);
 
   // Reset Password Modal state
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
-  const [resetOtpSentForEmail, setResetOtpSentForEmail] = useState('');
-  const [activeResetOtp, setActiveResetOtp] = useState('');
-  const [activeResetUserId, setActiveResetUserId] = useState<string | null>(null);
-  const [resetOtpInput, setResetOtpInput] = useState('');
-  const [resetNewPassword, setResetNewPassword] = useState('');
-  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   // Face ID Modal state
   const [faceIdOpen, setFaceIdOpen] = useState(false);
@@ -105,6 +117,14 @@ export function AuthScreen({
   }, []);
 
   useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (faceIdOpen) {
@@ -112,155 +132,237 @@ export function AuthScreen({
         setFaceIdOpen(false);
       } else if (resetModalOpen) {
         setResetModalOpen(false);
-      } else if (otpModalOpen) {
-        setOtpModalOpen(false);
+      } else if (verifyModalOpen) {
+        setVerifyModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [faceIdOpen, resetModalOpen, otpModalOpen]);
+  }, [faceIdOpen, resetModalOpen, verifyModalOpen]);
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const key = loginEmail.trim().toLowerCase();
-    const found = users.find(
-      (u) => u.email.toLowerCase() === key || u.id.toLowerCase() === key
+  const registerVerifiedUserRecord = (uid: string, name: string, email: string): User | null => {
+    const normalizedEmail = email.trim().toLowerCase();
+    const existing = users.find(
+      (u) => u.id === uid || u.email.toLowerCase() === normalizedEmail
     );
-    if (!found || found.password !== loginPassword) {
-      onToast('Username/email atau password salah.', 'error');
-      return;
-    }
-    if (found.status !== 'approved') {
-      onToast('Akun Anda masih menunggu persetujuan Main Admin.', 'error');
-      return;
-    }
-    onToast(`Selamat datang, ${found.name}!`, 'success');
-    onLoginSuccess(found);
-  };
+    if (existing) return existing;
 
-  const handleRegisterSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = regName.trim();
-    const email = regEmail.trim();
-    if (!name || !email || regPassword.length < 4) {
-      onToast('Lengkapi data dan pastikan password minimal 4 karakter.', 'error');
-      return;
-    }
-    if (isDuplicateUserEmail(users, email)) {
-      onToast('Username / Email sudah terdaftar.', 'error');
-      return;
-    }
-    const code = generateOtpCode();
-    setPendingReg({ name, email, password: regPassword });
-    setActiveRegOtp(code);
-    setRegOtpInput('');
-    setOtpStep('verify');
-    setOtpModalOpen(true);
-    onToast(`Simulasi Email: Kode OTP Anda adalah ${code}`, 'info');
-  };
-
-  const handleResendRegOtp = () => {
-    if (!pendingReg) return;
-    const code = generateOtpCode();
-    setActiveRegOtp(code);
-    setRegOtpInput('');
-    onToast(`Kode OTP baru dikirim: ${code}`, 'info');
-  };
-
-  const handleVerifyRegOtp = () => {
-    if (!pendingReg) return;
-    if (regOtpInput.trim() !== activeRegOtp) {
-      onToast('Kode OTP tidak cocok! Silakan periksa kembali.', 'error');
-      return;
-    }
-    if (isDuplicateUserEmail(users, pendingReg.email)) {
-      onToast('Username / Email sudah terdaftar.', 'error');
-      setOtpModalOpen(false);
-      return;
-    }
+    const isBootstrapAdmin = normalizedEmail === ADMIN_BOOTSTRAP_EMAIL;
     const newUser: User = {
-      id: `u_${Date.now()}`,
-      name: pendingReg.name,
-      email: pendingReg.email,
-      password: pendingReg.password,
-      role: 'Staff',
-      status: 'pending',
+      id: uid,
+      name: name.trim() || normalizedEmail.split('@')[0],
+      email: normalizedEmail,
+      password: '',
+      role: isBootstrapAdmin ? 'Main Admin' : 'Staff',
+      status: isBootstrapAdmin ? 'approved' : 'pending',
       emailVerified: true,
-      avatar: makeInitialsAvatar(pendingReg.name, '6366f1'),
-      workId: 'LP-NEW',
-      position: 'Staff Baru',
+      avatar: makeInitialsAvatar(name || normalizedEmail, isBootstrapAdmin ? 'ef4444' : '6366f1'),
+      workId: isBootstrapAdmin ? 'LP-ADMIN' : 'LP-NEW',
+      position: isBootstrapAdmin ? 'Main Admin' : 'Staff Baru',
       dept: 'Lionparcel Jogjakarta',
     };
     onRegisterUser(newUser);
-    setPendingReg(null);
-    setActiveRegOtp('');
-    setRegName('');
-    setRegEmail('');
-    setRegPassword('');
-    setOtpStep('done');
-    onToast('Email terverifikasi! Akun berhasil dibuat.', 'success');
+    return newUser;
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const rawKey = loginEmail.trim();
+    const key = rawKey.toLowerCase();
+    const found = users.find(
+      (u) => u.email.toLowerCase() === key || u.id.toLowerCase() === key
+    );
+
+    if (found && found.password && found.password === loginPassword) {
+      if (found.status !== 'approved') {
+        onToast('Akun Anda masih menunggu persetujuan Main Admin.', 'error');
+        return;
+      }
+      onToast(`Selamat datang, ${found.name}!`, 'success');
+      onLoginSuccess(found);
+      return;
+    }
+
+    if (!EMAIL_PATTERN.test(rawKey)) {
+      onToast('Username/email atau password salah.', 'error');
+      return;
+    }
+
+    setLoginBusy(true);
+    try {
+      const cred = await signInWithEmail(rawKey, loginPassword);
+      if (!cred.user.emailVerified) {
+        setPendingReg({
+          uid: cred.user.uid,
+          name: cred.user.displayName || rawKey.split('@')[0],
+          email: cred.user.email || rawKey,
+        });
+        setVerifyModalError(
+          'Email Anda belum diverifikasi. Klik tautan verifikasi di inbox/spam Anda terlebih dahulu.'
+        );
+        setVerifyStep('verify');
+        setVerifyModalOpen(true);
+        return;
+      }
+
+      onAuthVerified?.();
+      const target = registerVerifiedUserRecord(
+        cred.user.uid,
+        cred.user.displayName || rawKey.split('@')[0],
+        cred.user.email || rawKey
+      );
+      if (!target || target.status !== 'approved') {
+        onToast('Email terverifikasi! Akun Anda menunggu persetujuan Main Admin.', 'info');
+        return;
+      }
+      onToast(`Selamat datang, ${target.name}!`, 'success');
+      onLoginSuccess(target);
+    } catch (err) {
+      const formatted = formatCloudAuthError(err);
+      onToast(formatted.message, 'error');
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegError(null);
+    const name = regName.trim();
+    const email = regEmail.trim().toLowerCase();
+
+    if (!name) {
+      const msg = 'Masukkan nama lengkap terlebih dahulu.';
+      setRegError(msg);
+      onToast(msg, 'error');
+      return;
+    }
+    if (!EMAIL_PATTERN.test(email)) {
+      const msg = 'Gunakan alamat email aktif (contoh: nama@gmail.com) agar tautan verifikasi dapat dikirim.';
+      setRegError(msg);
+      onToast(msg, 'error');
+      return;
+    }
+    if (regPassword.length < 6) {
+      const msg = 'Password minimal 6 karakter untuk pendaftaran email Firebase.';
+      setRegError(msg);
+      onToast(msg, 'error');
+      return;
+    }
+    if (isDuplicateUserEmail(users, email)) {
+      const msg = 'Email tersebut sudah terdaftar di daftar user.';
+      setRegError(msg);
+      onToast(msg, 'error');
+      return;
+    }
+
+    setRegBusy(true);
+    try {
+      const fbUser = await registerWithEmail(name, email, regPassword);
+      setPendingReg({ uid: fbUser.uid, name, email });
+      setVerifyModalError(null);
+      setVerifyStep('verify');
+      setResendCooldown(60);
+      setVerifyModalOpen(true);
+      onToast(`Email verifikasi telah dikirim ke ${email}. Cek inbox atau folder spam.`, 'success');
+    } catch (err) {
+      const formatted = formatCloudAuthError(err);
+      setRegError(formatted.message);
+      onToast(formatted.message, 'error');
+    } finally {
+      setRegBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!pendingReg || resendCooldown > 0 || verifyBusy) return;
+    setVerifyBusy(true);
+    setVerifyModalError(null);
+    try {
+      await resendVerificationEmail();
+      setResendCooldown(60);
+      onToast(`Tautan verifikasi baru dikirim ke ${pendingReg.email}.`, 'success');
+    } catch (err) {
+      const formatted = formatCloudAuthError(err);
+      setVerifyModalError(formatted.message);
+      onToast(formatted.message, 'error');
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    if (!pendingReg || verifyBusy) return;
+    setVerifyBusy(true);
+    setVerifyModalError(null);
+    try {
+      const refreshed = await reloadCurrentAuthUser();
+      if (!refreshed) {
+        const msg = 'Sesi pendaftaran tidak ditemukan. Silakan daftar ulang atau masuk.';
+        setVerifyModalError(msg);
+        onToast(msg, 'error');
+        return;
+      }
+      if (!refreshed.emailVerified) {
+        const msg = 'Belum terverifikasi. Buka inbox/spam email Anda lalu klik tautan verifikasi Firebase.';
+        setVerifyModalError(msg);
+        onToast(msg, 'info');
+        return;
+      }
+
+      registerVerifiedUserRecord(
+        refreshed.uid,
+        pendingReg.name || refreshed.displayName || pendingReg.email.split('@')[0],
+        refreshed.email || pendingReg.email
+      );
+      onAuthVerified?.();
+      setRegName('');
+      setRegEmail('');
+      setRegPassword('');
+      setVerifyStep('done');
+      onToast('Email berhasil diverifikasi! Akun Anda telah terdaftar.', 'success');
+    } catch (err) {
+      const formatted = formatCloudAuthError(err);
+      setVerifyModalError(formatted.message);
+      onToast(formatted.message, 'error');
+    } finally {
+      setVerifyBusy(false);
+    }
   };
 
   const handleOpenReset = () => {
     setResetEmail('');
-    setResetOtpSentForEmail('');
-    setActiveResetOtp('');
-    setActiveResetUserId(null);
-    setResetOtpInput('');
-    setResetNewPassword('');
-    setShowResetPassword(false);
+    setResetSent(false);
+    setResetError(null);
+    setResetBusy(false);
     setResetModalOpen(true);
   };
 
-  const handleResetEmailChange = (value: string) => {
-    setResetEmail(value);
-    // Bug fix: invalidate old OTP if user modifies target email after sending OTP
-    if (resetOtpSentForEmail && value.trim().toLowerCase() !== resetOtpSentForEmail) {
-      setResetOtpSentForEmail('');
-      setActiveResetOtp('');
-      setActiveResetUserId(null);
-      setResetOtpInput('');
-    }
-  };
-
-  const handleSendResetOtp = () => {
-    const key = resetEmail.trim().toLowerCase();
-    if (!key) {
-      onToast('Masukkan Username / Email terlebih dahulu.', 'error');
-      return;
-    }
-    const found = users.find(
-      (u) => u.email.toLowerCase() === key || u.id.toLowerCase() === key
-    );
-    if (!found) {
-      onToast('Akun dengan email/username tersebut tidak ditemukan.', 'error');
-      return;
-    }
-    const code = generateOtpCode();
-    setActiveResetUserId(found.id);
-    setResetOtpSentForEmail(key);
-    setActiveResetOtp(code);
-    setResetOtpInput('');
-    onToast(`Simulasi Email: Kode OTP reset Anda adalah ${code}`, 'info');
-  };
-
-  const handleResetSubmit = (e: React.FormEvent) => {
+  const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeResetUserId || !activeResetOtp) {
-      handleSendResetOtp();
+    setResetError(null);
+    const email = resetEmail.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(email)) {
+      const msg = 'Masukkan alamat email aktif yang terdaftar (contoh: nama@gmail.com).';
+      setResetError(msg);
+      onToast(msg, 'error');
       return;
     }
-    if (resetOtpInput.trim() !== activeResetOtp) {
-      onToast('Kode OTP reset tidak cocok!', 'error');
-      return;
+
+    setResetBusy(true);
+    try {
+      await sendPasswordReset(email);
+      setResetSent(true);
+      onToast(`Link reset password telah dikirim ke ${email}. Cek inbox atau spam.`, 'success');
+      // Keep prop referenced cleanly for local password sync
+      void onResetPassword;
+    } catch (err) {
+      const formatted = formatCloudAuthError(err);
+      setResetError(formatted.message);
+      onToast(formatted.message, 'error');
+    } finally {
+      setResetBusy(false);
     }
-    if (resetNewPassword.length < 4) {
-      onToast('Password baru minimal 4 karakter.', 'error');
-      return;
-    }
-    onResetPassword(activeResetUserId, resetNewPassword);
-    setResetModalOpen(false);
-    onToast('Password berhasil direset! Silakan login dengan password baru.', 'success');
   };
 
   const handleStartFaceScan = async () => {
@@ -458,9 +560,10 @@ export function AuthScreen({
               </div>
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition cursor-pointer"
+                disabled={loginBusy}
+                className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer"
               >
-                Masuk ke MyNotify
+                {loginBusy ? 'Memeriksa Akun...' : 'Masuk ke MyNotify'}
               </button>
               <button
                 type="button"
@@ -505,15 +608,15 @@ export function AuthScreen({
               </div>
               <div>
                 <label htmlFor="regEmail" className="block text-xs font-semibold mb-1">
-                  Username / Email
+                  Alamat Email Aktif
                 </label>
                 <input
                   id="regEmail"
-                  type="text"
+                  type="email"
                   required
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
-                  placeholder="budi@lionparcel.id"
+                  placeholder="budi@gmail.com"
                   className="w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
                 />
               </div>
@@ -526,9 +629,10 @@ export function AuthScreen({
                     id="regPassword"
                     type={showRegPassword ? 'text' : 'password'}
                     required
+                    minLength={6}
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="Minimal 4 karakter"
+                    placeholder="Minimal 6 karakter"
                     className="w-full pl-4 pr-11 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
                   />
                   <button
@@ -541,39 +645,48 @@ export function AuthScreen({
                   </button>
                 </div>
               </div>
+              {regError && (
+                <div className="rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
+                  {regError}
+                </div>
+              )}
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition cursor-pointer"
+                disabled={regBusy}
+                className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer"
               >
-                Daftar &amp; Kirim Kode OTP
+                {regBusy ? 'Mengirim Email Verifikasi...' : 'Daftar & Kirim Email Verifikasi'}
               </button>
+              <p className="text-[10px] text-center opacity-75 leading-relaxed">
+                Tautan verifikasi asli akan dikirim ke email Anda melalui Firebase Authentication (cek Inbox atau folder Spam).
+              </p>
             </form>
           )}
         </div>
       </div>
 
-      {/* OTP Progress Modal */}
-      {otpModalOpen && (
+      {/* Real Firebase Email Verification Modal */}
+      {verifyModalOpen && (
         <div
           className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setOtpModalOpen(false)}
+          onClick={() => setVerifyModalOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Progres Pembuatan Akun"
+            aria-label="Verifikasi Email"
             className="glass-strong w-full max-w-md rounded-3xl p-6 space-y-4 animate-popup-bounce"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-base">Progres Pembuatan Akun</h3>
-                <p className="text-[11px] opacity-75">Verifikasi email untuk melanjutkan pendaftaran</p>
+                <h3 className="font-bold text-base">Verifikasi Email Akun</h3>
+                <p className="text-[11px] opacity-75">Klik tautan verifikasi yang dikirim ke email Anda</p>
               </div>
               <button
                 type="button"
-                aria-label="Tutup modal OTP"
-                onClick={() => setOtpModalOpen(false)}
+                aria-label="Tutup modal verifikasi"
+                onClick={() => setVerifyModalOpen(false)}
                 className="p-1.5 rounded-xl glass-subtle cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -586,71 +699,59 @@ export function AuthScreen({
               </div>
               <div
                 className={`p-2 rounded-xl text-[10px] font-bold border ${
-                  otpStep === 'done'
+                  verifyStep === 'done'
                     ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                     : 'bg-red-500/20 border-red-500/40 text-red-700 dark:text-red-300'
                 }`}
               >
-                {otpStep === 'done' ? '2. OTP Email ✓' : '2. OTP Email'}
+                {verifyStep === 'done' ? '2. Email ✓' : '2. Verifikasi'}
               </div>
               <div
                 className={`p-2 rounded-xl text-[10px] font-bold ${
-                  otpStep === 'done'
-                    ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  verifyStep === 'done'
+                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                     : 'glass-subtle opacity-60'
                 }`}
               >
-                {otpStep === 'done' ? '3. Selesai ✓' : '3. Selesai'}
+                {verifyStep === 'done' ? '3. Selesai ✓' : '3. Selesai'}
               </div>
             </div>
 
-            {otpStep === 'verify' ? (
+            {verifyStep === 'verify' ? (
               <div className="space-y-3">
-                <div className="glass-subtle rounded-2xl p-3 text-xs space-y-1">
+                <div className="glass-subtle rounded-2xl p-3.5 text-xs space-y-1.5">
                   <div className="font-bold">
-                    📩 Kode OTP dikirim ke:{' '}
-                    <span className="text-red-600 dark:text-red-400">{pendingReg?.email}</span>
+                    Tautan verifikasi dikirim ke:{' '}
+                    <span className="text-red-600 dark:text-red-400 break-all">{pendingReg?.email}</span>
                   </div>
-                  <p className="text-[11px] opacity-75">
-                    Simulasi inbox email aktif: silakan cek popup notifikasi atau salin kode OTP di bawah.
+                  <p className="text-[11px] opacity-80 leading-relaxed">
+                    Firebase mengirim <b>tautan verifikasi</b> langsung ke kotak masuk Anda (bukan kode OTP 6 digit). Buka email tersebut, cek folder <b>Spam / Promosi</b> jika belum terlihat, lalu klik tautan verifikasi.
                   </p>
-                  <div className="pt-1 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold">
-                      Kode Demo Inbox:{' '}
-                      <b className="tracking-widest text-red-600 dark:text-red-400">
-                        {activeRegOtp}
-                      </b>
-                    </span>
+                  <div className="pt-1 flex justify-end">
                     <button
                       type="button"
-                      onClick={handleResendRegOtp}
-                      className="text-[10px] font-bold underline text-sky-600 dark:text-sky-400 cursor-pointer"
+                      disabled={resendCooldown > 0 || verifyBusy}
+                      onClick={handleResendVerification}
+                      className="text-[11px] font-bold underline text-sky-600 dark:text-sky-400 disabled:opacity-50 cursor-pointer"
                     >
-                      Kirim Ulang
+                      {resendCooldown > 0
+                        ? `Kirim ulang (${resendCooldown}s)`
+                        : 'Kirim Ulang Email Verifikasi'}
                     </button>
                   </div>
                 </div>
-                <div>
-                  <label htmlFor="regOtpInput" className="block text-[11px] font-semibold mb-1">
-                    Masukkan 6 Digit Kode OTP
-                  </label>
-                  <input
-                    id="regOtpInput"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={regOtpInput}
-                    onChange={(e) => setRegOtpInput(sanitizeOtpInput(e.target.value))}
-                    placeholder="Contoh: 123456"
-                    className="w-full px-4 py-2.5 text-center tracking-[0.35em] font-extrabold rounded-2xl bg-white/75 dark:bg-slate-900/65 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                  />
-                </div>
+                {verifyModalError && (
+                  <div className="rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
+                    {verifyModalError}
+                  </div>
+                )}
                 <button
                   type="button"
-                  onClick={handleVerifyRegOtp}
-                  className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow cursor-pointer"
+                  disabled={verifyBusy}
+                  onClick={handleCheckVerification}
+                  className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow disabled:opacity-60 cursor-pointer"
                 >
-                  Cocokkan OTP &amp; Buat Akun
+                  {verifyBusy ? 'Memeriksa...' : 'Saya Sudah Klik Tautan — Cek Status'}
                 </button>
               </div>
             ) : (
@@ -658,14 +759,17 @@ export function AuthScreen({
                 <div className="w-12 h-12 mx-auto rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl">
                   ✓
                 </div>
-                <div className="font-bold text-sm">Akun Berhasil Dibuat!</div>
-                <p className="text-xs opacity-80">
-                  Email Anda telah terverifikasi dengan OTP. Akun sekarang menunggu persetujuan Main Admin agar bisa login.
+                <div className="font-bold text-sm">Email Berhasil Diverifikasi!</div>
+                <p className="text-xs opacity-80 leading-relaxed">
+                  {pendingReg?.email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL
+                    ? 'Akun Main Admin Anda aktif dan terhubung ke Cloud.'
+                    : 'Email Anda telah terverifikasi. Akun sekarang menunggu persetujuan Main Admin agar bisa masuk.'}
                 </p>
                 <button
                   type="button"
                   onClick={() => {
-                    setOtpModalOpen(false);
+                    setVerifyModalOpen(false);
+                    setPendingReg(null);
                     setAuthTab('login');
                   }}
                   className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow cursor-pointer"
@@ -678,7 +782,7 @@ export function AuthScreen({
         </div>
       )}
 
-      {/* Reset Password Modal */}
+      {/* Reset Password Modal (Real Firebase Reset Email) */}
       {resetModalOpen && (
         <div
           className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
@@ -705,81 +809,50 @@ export function AuthScreen({
             </div>
             <div>
               <label htmlFor="resetEmailInput" className="block text-[11px] font-semibold mb-1">
-                Username / Email Akun
+                Email Akun Terdaftar
               </label>
-              <div className="flex gap-2">
-                <input
-                  id="resetEmailInput"
-                  type="text"
-                  required
-                  value={resetEmail}
-                  onChange={(e) => handleResetEmailChange(e.target.value)}
-                  placeholder="budi@lionparcel.id"
-                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white/75 dark:bg-slate-900/65 border border-white/50 text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
-                />
-                <button
-                  type="button"
-                  onClick={handleSendResetOtp}
-                  className="px-3 py-2 rounded-xl glass-subtle text-[11px] font-bold hover:scale-105 transition shrink-0 cursor-pointer"
-                >
-                  Kirim OTP
-                </button>
-              </div>
+              <input
+                id="resetEmailInput"
+                type="email"
+                required
+                value={resetEmail}
+                onChange={(e) => {
+                  setResetEmail(e.target.value);
+                  setResetSent(false);
+                  setResetError(null);
+                }}
+                placeholder="budi@gmail.com"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white/75 dark:bg-slate-900/65 border border-white/50 text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
+              />
             </div>
 
-            {activeResetOtp && (
+            {resetError && (
+              <div className="rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">
+                {resetError}
+              </div>
+            )}
+
+            {resetSent ? (
               <div className="space-y-3">
-                <div className="text-[11px] glass-subtle rounded-xl p-2.5">
-                  Kode OTP Demo:{' '}
-                  <b className="tracking-widest text-red-600 dark:text-red-400">
-                    {activeResetOtp}
-                  </b>
-                </div>
-                <div>
-                  <label htmlFor="resetOtpInput" className="block text-[11px] font-semibold mb-1">
-                    Masukkan Kode OTP
-                  </label>
-                  <input
-                    id="resetOtpInput"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={resetOtpInput}
-                    onChange={(e) => setResetOtpInput(sanitizeOtpInput(e.target.value))}
-                    placeholder="6 digit OTP"
-                    className="w-full px-3 py-2 rounded-xl bg-white/75 dark:bg-slate-900/65 border border-white/50 text-xs text-center tracking-widest font-bold"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="resetNewPasswordInput" className="block text-[11px] font-semibold mb-1">
-                    Password Baru
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="resetNewPasswordInput"
-                      type={showResetPassword ? 'text' : 'password'}
-                      value={resetNewPassword}
-                      onChange={(e) => setResetNewPassword(e.target.value)}
-                      placeholder="Minimal 4 karakter"
-                      className="w-full pl-3 pr-10 py-2 rounded-xl bg-white/75 dark:bg-slate-900/65 border border-white/50 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowResetPassword((prev) => !prev)}
-                      aria-label={showResetPassword ? 'Sembunyikan password baru' : 'Lihat password baru'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-lg cursor-pointer"
-                    >
-                      {showResetPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
+                <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-3 py-2.5 text-[11px] text-emerald-800 dark:text-emerald-200 leading-relaxed">
+                  Tautan reset password telah dikirim ke <b>{resetEmail.trim()}</b>. Silakan cek kotak masuk atau folder Spam Anda.
                 </div>
                 <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow cursor-pointer"
+                  type="button"
+                  onClick={() => setResetModalOpen(false)}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow cursor-pointer"
                 >
-                  Simpan Password Baru
+                  Selesai
                 </button>
               </div>
+            ) : (
+              <button
+                type="submit"
+                disabled={resetBusy}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow disabled:opacity-60 cursor-pointer"
+              >
+                {resetBusy ? 'Mengirim Link...' : 'Kirim Link Reset Password'}
+              </button>
             )}
           </form>
         </div>

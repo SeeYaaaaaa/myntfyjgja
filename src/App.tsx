@@ -168,6 +168,7 @@ export default function App() {
   const [cloudConnecting, setCloudConnecting] = useState(false);
   const [cloudUid, setCloudUid] = useState<string | null>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
+  const [authRefreshNonce, setAuthRefreshNonce] = useState(0);
 
   // Modals
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -333,7 +334,7 @@ export default function App() {
       active = false;
       unsub();
     };
-  }, [cloudSync, currentUserId]);
+  }, [cloudSync, currentUserId, authRefreshNonce]);
 
   const handleCloudListenerError = useCallback((msg: string) => {
     setCloudError(msg);
@@ -1792,6 +1793,7 @@ export default function App() {
           onLoginSuccess={handleLoginSuccess}
           onRegisterUser={handleRegisterUser}
           onResetPassword={handleResetPassword}
+          onAuthVerified={() => setAuthRefreshNonce((n) => n + 1)}
           onToast={showToast}
         />
       ) : dashboardOpen ? (

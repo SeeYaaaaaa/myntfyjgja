@@ -97,6 +97,7 @@
     --color-amber-700: oklch(55.5% .163 48.998);
     --color-amber-800: oklch(47.3% .137 46.201);
     --color-amber-900: oklch(41.4% .112 45.904);
+    --color-emerald-200: oklch(90.5% .093 164.15);
     --color-emerald-300: oklch(84.5% .143 164.978);
     --color-emerald-400: oklch(76.5% .177 163.223);
     --color-emerald-500: oklch(69.6% .17 162.48);
@@ -668,6 +669,10 @@
     display: block;
   }
 
+  .contents {
+    display: contents;
+  }
+
   .flex {
     display: flex;
   }
@@ -1000,6 +1005,10 @@
     flex: 1;
   }
 
+  .shrink {
+    flex-shrink: 1;
+  }
+
   .shrink-0 {
     flex-shrink: 0;
   }
@@ -1327,6 +1336,16 @@
   @supports (color: color-mix(in lab, red, red)) {
     .border-amber-500\/35 {
       border-color: color-mix(in oklab, var(--color-amber-500) 35%, transparent);
+    }
+  }
+
+  .border-amber-500\/40 {
+    border-color: #f99c0066;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-amber-500\/40 {
+      border-color: color-mix(in oklab, var(--color-amber-500) 40%, transparent);
     }
   }
 
@@ -1850,6 +1869,10 @@
     .bg-red-600\/15 {
       background-color: color-mix(in oklab, var(--color-red-600) 15%, transparent);
     }
+  }
+
+  .bg-sky-600 {
+    background-color: var(--color-sky-600);
   }
 
   .bg-slate-100 {
@@ -2495,6 +2518,10 @@
     color: var(--color-red-700);
   }
 
+  .text-sky-500 {
+    color: var(--color-sky-500);
+  }
+
   .text-sky-600 {
     color: var(--color-sky-600);
   }
@@ -2624,6 +2651,11 @@
 
   .shadow-2xl {
     --tw-shadow: 0 25px 50px -12px var(--tw-shadow-color, #00000040);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+
+  .shadow-\[0_0_6px_rgba\(16\,185\,129\,0\.8\)\] {
+    --tw-shadow: 0 0 6px var(--tw-shadow-color, #10b981cc);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
 
@@ -2830,6 +2862,16 @@
 
     .hover\:scale-\[1\.02\]:hover {
       scale: 1.02;
+    }
+
+    .hover\:border-emerald-500\/50:hover {
+      border-color: #00bb7f80;
+    }
+
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:border-emerald-500\/50:hover {
+        border-color: color-mix(in oklab, var(--color-emerald-500) 50%, transparent);
+      }
     }
 
     .hover\:bg-black\/5:hover {
@@ -3043,6 +3085,16 @@
     @supports (color: color-mix(in lab, red, red)) {
       .hover\:bg-white\/70:hover {
         background-color: color-mix(in oklab, var(--color-white) 70%, transparent);
+      }
+    }
+
+    .hover\:bg-white\/80:hover {
+      background-color: #fffc;
+    }
+
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:bg-white\/80:hover {
+        background-color: color-mix(in oklab, var(--color-white) 80%, transparent);
       }
     }
 
@@ -3587,6 +3639,10 @@
     color: var(--color-amber-400);
   }
 
+  .dark\:text-emerald-200:where(.dark, .dark *) {
+    color: var(--color-emerald-200);
+  }
+
   .dark\:text-emerald-300:where(.dark, .dark *) {
     color: var(--color-emerald-300);
   }
@@ -3787,7 +3843,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body, #root {
+html, body {
   width: 100%;
   height: var(--vvh, 100dvh);
   max-height: var(--vvh, 100dvh);
@@ -3801,11 +3857,21 @@ html, body, #root {
   overflow: hidden;
 }
 
+#root {
+  width: 100%;
+  height: var(--vvh, 100dvh);
+  max-height: var(--vvh, 100dvh);
+  overscroll-behavior: none;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
 button, a, input, select, textarea {
   touch-action: manipulation;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1024px), (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
     font-size: 16px !important;
   }
@@ -3816,7 +3882,7 @@ html[data-keyboard-open="true"] .ios27-tabbar {
 }
 
 html[data-keyboard-open="true"] .safe-app-shell {
-  padding-bottom: max(.5rem, env(safe-area-inset-bottom));
+  padding-bottom: max(.4rem, env(safe-area-inset-bottom));
 }
 
 .overflow-y-auto, .overflow-x-auto {
@@ -3824,15 +3890,26 @@ html[data-keyboard-open="true"] .safe-app-shell {
 }
 
 .safe-app-shell {
+  width: 100%;
   height: var(--vvh, 100dvh);
   max-height: var(--vvh, 100dvh);
   padding-top: max(.5rem, env(safe-area-inset-top));
-  padding-bottom: max(5.2rem, calc(env(safe-area-inset-bottom) + 4.8rem));
+  padding-bottom: max(5.1rem, calc(env(safe-area-inset-bottom) + 4.7rem));
   padding-left: max(.5rem, env(safe-area-inset-left));
   padding-right: max(.5rem, env(safe-area-inset-right));
+  overflow: hidden;
 }
 
-@media (min-width: 768px) {
+@media (orientation: landscape) and (max-height: 520px) {
+  .safe-app-shell {
+    padding-top: max(.35rem, env(safe-area-inset-top));
+    padding-bottom: max(3.9rem, calc(env(safe-area-inset-bottom) + 3.55rem));
+    padding-left: max(.65rem, env(safe-area-inset-left));
+    padding-right: max(.65rem, env(safe-area-inset-right));
+  }
+}
+
+@media (min-width: 768px) and (min-height: 521px) {
   .safe-app-shell {
     padding-top: max(.875rem, env(safe-area-inset-top));
     padding-bottom: max(5.4rem, calc(env(safe-area-inset-bottom) + 4.9rem));
@@ -3841,7 +3918,7 @@ html[data-keyboard-open="true"] .safe-app-shell {
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1024px) and (min-height: 521px) {
   .safe-app-shell {
     padding-top: max(1rem, env(safe-area-inset-top));
     padding-left: max(1rem, env(safe-area-inset-left));
@@ -4113,6 +4190,34 @@ html.dark .ios27-tab-btn {
 
 html.dark .ios27-tab-btn.active {
   color: #f87171;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .ios27-tabbar {
+    bottom: max(.35rem, env(safe-area-inset-bottom));
+    width: min(100vw - 1.5rem, 520px);
+    padding: 4px;
+  }
+
+  .ios27-tab-indicator {
+    width: calc(20% - 1.6px);
+    height: calc(100% - 8px);
+    top: 4px;
+    left: 4px;
+  }
+
+  .ios27-tab-btn {
+    flex-direction: row;
+    gap: 6px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+}
+
+@media (min-width: 768px) {
+  .ios27-tabbar {
+    width: min(100vw - 2rem, 520px);
+  }
 }
 
 @property --tw-border-spacing-x {
