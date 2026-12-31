@@ -8,7 +8,7 @@ export const OfflineIndicator: React.FC = () => {
   if (isOnline) return null;
 
   return (
-    <div className="fixed top-0 inset-x-0 sm:top-auto sm:bottom-4 sm:right-4 sm:left-auto z-[60] flex justify-center sm:justify-end sm:px-4 pointer-events-none">
+    <div className="fixed top-0 inset-x-0 sm:top-auto sm:bottom-4 sm:right-4 sm:left-auto z-[60] flex justify-center sm:justify-end sm:px-4 pointer-events-none safe-offline-bar bg-amber-600/95 sm:bg-transparent">
       <div
         role="status"
         aria-live="polite"

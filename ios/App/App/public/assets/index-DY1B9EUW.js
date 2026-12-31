@@ -670,7 +670,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 };
 var __vitePreloadThunk = (factory, deps, importerUrl) => __vitePreload(factory, deps, importerUrl).then((thunk) => thunk?.());
 // node_modules/@capacitor/splash-screen/dist/esm/index.js
-var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-JR1l8QSP.js").then((m) => () => new m.SplashScreenWeb()), []) });
+var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-Bx0cuXet.js").then((m) => () => new m.SplashScreenWeb()), []) });
 // node_modules/@capacitor/status-bar/dist/esm/definitions.js
 var Style;
 (function(Style) {
@@ -20649,6 +20649,33 @@ async function updateProfile(user, profile) {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
+/**
+* Changes the type of persistence on the {@link Auth} instance for the currently saved
+* `Auth` session and applies this type of persistence for future sign-in requests, including
+* sign-in with redirect requests.
+*
+* @remarks
+* This makes it easy for a user signing in to specify whether their session should be
+* remembered or not. It also makes it easier to never persist the `Auth` state for applications
+* that are shared by other users or have sensitive data.
+*
+* This method does not work in a Node.js environment or with {@link Auth} instances created with a
+* {@link @firebase/app#FirebaseServerApp}.
+*
+* @example
+* ```javascript
+* setPersistence(auth, browserSessionPersistence);
+* ```
+*
+* @param auth - The {@link Auth} instance.
+* @param persistence - The {@link Persistence} to use.
+* @returns A `Promise` that resolves once the persistence change has completed
+*
+* @public
+*/
+function setPersistence(auth, persistence) {
+	return getModularInstance(auth).setPersistence(persistence);
+}
 /**
 * Adds an observer for changes to the signed-in user's ID token.
 *
@@ -52410,6 +52437,7 @@ var firebase_applet_config_default = {
 var app = getApps().length > 0 ? getApps()[0] : initializeApp(firebase_applet_config_default);
 var db = getFirestore(app, firebase_applet_config_default.firestoreDatabaseId);
 var auth = getAuth(app);
+if (typeof window !== "undefined") setPersistence(auth, browserLocalPersistence).catch(() => {});
 var googleProvider = new GoogleAuthProvider();
 var firebaseProjectId = firebase_applet_config_default.projectId;
 var OperationType = /* @__PURE__ */ function(OperationType) {
@@ -52444,15 +52472,16 @@ function handleFirestoreError(error, operationType, path) {
 var connectionTested = false;
 async function testConnection() {
 	if (connectionTested) return true;
-	connectionTested = true;
 	try {
 		await getDocFromServer(Ye(db, "test", "connection"));
+		connectionTested = true;
 		return true;
 	} catch (error) {
 		if (error instanceof Error && error.message.includes("the client is offline")) {
 			if (typeof navigator === "undefined" || navigator.onLine) console.error("Please check your Firebase configuration.");
 			return false;
 		}
+		connectionTested = true;
 		return true;
 	}
 }
@@ -53141,9 +53170,9 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 	};
 	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-			className: "fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto",
+			className: "fixed inset-0 z-50 flex items-center justify-center safe-fullscreen-overlay overflow-y-auto",
 			children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-				className: "glass-strong w-full max-w-md max-h-[95dvh] overflow-y-auto rounded-3xl p-7 space-y-5 relative animate-popup-bounce",
+				className: "glass-strong w-full max-w-md max-h-full overflow-y-auto rounded-3xl p-6 sm:p-7 space-y-5 relative animate-popup-bounce",
 				children: [
 					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "flex items-center justify-between gap-2",
@@ -53351,7 +53380,7 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 			})
 		}),
 		verifyModalOpen && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-			className: "fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4",
+			className: "fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center safe-fullscreen-overlay overflow-y-auto",
 			onClick: () => setVerifyModalOpen(false),
 			children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 				role: "dialog",
@@ -53475,7 +53504,7 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 			})
 		}),
 		resetModalOpen && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-			className: "fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4",
+			className: "fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center safe-fullscreen-overlay overflow-y-auto",
 			onClick: () => setResetModalOpen(false),
 			children: /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
 				role: "dialog",
@@ -53544,7 +53573,7 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 			})
 		}),
 		faceIdOpen && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-			className: "fixed inset-0 z-[75] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4",
+			className: "fixed inset-0 z-[75] bg-black/50 backdrop-blur-sm flex items-center justify-center safe-fullscreen-overlay overflow-y-auto",
 			onClick: () => {
 				stopFaceCamera();
 				setFaceIdOpen(false);
@@ -83626,7 +83655,7 @@ function DashboardFullView({ currentUser, chats, dashboardLinks, initialChatId, 
 		id: "dashboardFullView",
 		role: "region",
 		"aria-label": "Dashboard Tim",
-		className: "fixed top-0 left-0 right-0 z-[55] flex flex-col p-2.5 sm:p-4 gap-2.5 text-slate-900 dark:text-slate-100",
+		className: "fixed top-0 left-0 right-0 z-[55] flex flex-col safe-fullscreen-overlay gap-2.5 text-slate-900 dark:text-slate-100",
 		style: { height: "var(--vvh, 100dvh)" },
 		children: [
 			/* @__PURE__ */ import_jsx_runtime.jsxs("header", {
@@ -84470,7 +84499,7 @@ function useOnlineStatus() {
 var OfflineIndicator = () => {
 	if (useOnlineStatus()) return null;
 	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		className: "fixed top-0 inset-x-0 sm:top-auto sm:bottom-4 sm:right-4 sm:left-auto z-[60] flex justify-center sm:justify-end sm:px-4 pointer-events-none",
+		className: "fixed top-0 inset-x-0 sm:top-auto sm:bottom-4 sm:right-4 sm:left-auto z-[60] flex justify-center sm:justify-end sm:px-4 pointer-events-none safe-offline-bar bg-amber-600/95 sm:bg-transparent",
 		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 			role: "status",
 			"aria-live": "polite",
@@ -84484,7 +84513,7 @@ function ToastContainer({ toasts, tagPopups, onDismissToast, onDismissTagPopup, 
 	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 		id: "toastContainer",
 		"aria-live": "polite",
-		className: "fixed top-4 right-4 z-[90] flex flex-col gap-2.5 w-80 max-w-[calc(100vw-2rem)] pointer-events-none",
+		className: "fixed safe-toast-anchor z-[90] flex flex-col gap-2.5 w-80 max-w-[calc(100vw-2rem)] pointer-events-none",
 		children: [tagPopups.map((notif) => /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 			className: "pointer-events-auto glass-strong border-l-4 border-red-500 rounded-2xl p-3.5 shadow-2xl animate-toast-bounce",
 			children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -85423,6 +85452,17 @@ function App() {
 	const persistWfmSchedules = import_react.useCallback((next) => saveWfmSchedules(next), []);
 	import_react.useEffect(() => {
 		document.documentElement.classList.toggle("dark", isDark);
+		const themeColor = isDark ? "#090c14" : "#f8fafc";
+		document.querySelectorAll("meta[name=\"theme-color\"]").forEach((meta) => {
+			meta.setAttribute("content", themeColor);
+		});
+		if (Capacitor.isNativePlatform()) (async () => {
+			try {
+				await StatusBar.setOverlaysWebView({ overlay: true });
+				await StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light });
+				if (Capacitor.getPlatform() === "android") await StatusBar.setBackgroundColor({ color: "#00000000" });
+			} catch {}
+		})();
 		try {
 			localStorage.setItem(STORAGE_KEYS.theme, isDark ? "dark" : "light");
 		} catch {}
@@ -85480,7 +85520,38 @@ function App() {
 	]);
 	import_react.useEffect(() => {
 		let active = true;
+		let retryTimer = null;
+		let retriedOnce = false;
+		const bootstrapCloud = (isRetry) => {
+			cloudSync.ensureWorkspaceMember(currentUserRef.current).then(() => {
+				if (active) {
+					setCloudReady(true);
+					setCloudError(null);
+				}
+			}).catch((err) => {
+				console.warn("Cloud member bootstrap failed:", err);
+				if (!active) return;
+				setCloudReady(false);
+				const lower = (err instanceof Error ? err.message : "").toLowerCase();
+				const isQuota = lower.includes("quota");
+				const isPermission = lower.includes("permission");
+				if (!isQuota && !isPermission && !isRetry && !retriedOnce) {
+					retriedOnce = true;
+					retryTimer = window.setTimeout(() => {
+						if (active) bootstrapCloud(true);
+					}, 3e3);
+					return;
+				}
+				const friendly = isQuota ? "Kuota Firestore harian tercapai. Coba lagi nanti." : isPermission ? "Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Google." : "Gagal menyiapkan koneksi cloud. Coba hubungkan ulang Google.";
+				setCloudError(friendly);
+				showToast(friendly, "error");
+			});
+		};
 		const unsub = cloudSync.subscribeAuth((fbUser) => {
+			if (retryTimer !== null) {
+				window.clearTimeout(retryTimer);
+				retryTimer = null;
+			}
 			const verified = Boolean(fbUser && fbUser.emailVerified);
 			setCloudConnected(verified);
 			setCloudUid(verified && fbUser ? fbUser.uid : null);
@@ -85490,28 +85561,40 @@ function App() {
 				return;
 			}
 			setCloudError(null);
-			cloudSync.ensureWorkspaceMember(currentUserRef.current).then(() => {
-				if (active) setCloudReady(true);
-			}).catch((err) => {
-				console.warn("Cloud member bootstrap failed:", err);
-				if (active) {
-					setCloudReady(false);
-					const raw = err instanceof Error ? err.message : "";
-					const friendly = raw.toLowerCase().includes("quota") ? "Kuota Firestore harian tercapai. Coba lagi nanti." : raw.toLowerCase().includes("permission") ? "Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Google." : "Gagal menyiapkan koneksi cloud. Coba hubungkan ulang Google.";
-					setCloudError(friendly);
-					showToast(friendly, "error");
-				}
-			});
+			bootstrapCloud(false);
 		});
 		return () => {
 			active = false;
+			if (retryTimer !== null) window.clearTimeout(retryTimer);
 			unsub();
 		};
 	}, [
 		cloudSync,
 		currentUserId,
-		authRefreshNonce
+		authRefreshNonce,
+		showToast
 	]);
+	import_react.useEffect(() => {
+		const attemptReconnect = () => {
+			if (typeof navigator !== "undefined" && !navigator.onLine) return;
+			testConnection();
+			if (cloudReady) return;
+			const fbUser = auth.currentUser;
+			if (fbUser) fbUser.reload().catch(() => void 0).finally(() => {
+				setAuthRefreshNonce((n) => n + 1);
+			});
+			else if (cloudError) setAuthRefreshNonce((n) => n + 1);
+		};
+		const onVisibilityChange = () => {
+			if (document.visibilityState === "visible") attemptReconnect();
+		};
+		window.addEventListener("online", attemptReconnect);
+		document.addEventListener("visibilitychange", onVisibilityChange);
+		return () => {
+			window.removeEventListener("online", attemptReconnect);
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+		};
+	}, [cloudReady, cloudError]);
 	const handleCloudListenerError = import_react.useCallback((msg) => {
 		setCloudError(msg);
 	}, []);
@@ -87023,10 +87106,26 @@ var ErrorBoundary = class extends import_react.Component {
 	}
 };
 // src/main.tsx
+var getInitialDarkTheme = () => {
+	try {
+		return localStorage.getItem(STORAGE_KEYS.theme) === "dark";
+	} catch {
+		return false;
+	}
+};
+var isInitialDark = getInitialDarkTheme();
+if (typeof document !== "undefined") {
+	document.documentElement.classList.toggle("dark", isInitialDark);
+	const themeColor = isInitialDark ? "#090c14" : "#f8fafc";
+	document.querySelectorAll("meta[name=\"theme-color\"]").forEach((meta) => {
+		meta.setAttribute("content", themeColor);
+	});
+}
 if (Capacitor.isNativePlatform()) (async () => {
 	try {
-		await StatusBar.setStyle({ style: Style.Dark });
-		if (Capacitor.getPlatform() === "android") await StatusBar.setBackgroundColor({ color: "#ef4444" });
+		await StatusBar.setOverlaysWebView({ overlay: true });
+		await StatusBar.setStyle({ style: isInitialDark ? Style.Dark : Style.Light });
+		if (Capacitor.getPlatform() === "android") await StatusBar.setBackgroundColor({ color: "#00000000" });
 	} catch {}
 	try {
 		await SplashScreen.hide();

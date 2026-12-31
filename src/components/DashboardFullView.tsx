@@ -115,7 +115,7 @@ export function DashboardFullView({
       id="dashboardFullView"
       role="region"
       aria-label="Dashboard Tim"
-      className="fixed top-0 left-0 right-0 z-[55] flex flex-col p-2.5 sm:p-4 gap-2.5 text-slate-900 dark:text-slate-100"
+      className="fixed top-0 left-0 right-0 z-[55] flex flex-col safe-fullscreen-overlay gap-2.5 text-slate-900 dark:text-slate-100"
       style={{ height: 'var(--vvh, 100dvh)' }}
     >
       {/* Header bar dengan tombol Kembali + badge chat belum dibaca */}

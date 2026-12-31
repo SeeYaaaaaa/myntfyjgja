@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import { AuthScreen } from './components/AuthScreen';
 import { BottomTabBar } from './components/BottomTabBar';
 import {
@@ -52,7 +54,7 @@ import {
   isSafeImageUrl,
   makeInitialsAvatar,
 } from './utils/chatLogic';
-import { formatCloudAuthError } from './firebase';
+import { auth, formatCloudAuthError, testConnection } from './firebase';
 import { getCloudSyncClient } from './utils/firebaseSync';
 import {
   getNotificationPermission,
@@ -237,9 +239,26 @@ export default function App() {
     []
   );
 
-  // Sync dark mode class on <html>
+  // Sync dark mode class, browser theme-color, and native StatusBar icon contrast
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
+    const themeColor = isDark ? '#090c14' : '#f8fafc';
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute('content', themeColor);
+    });
+    if (Capacitor.isNativePlatform()) {
+      void (async () => {
+        try {
+          await StatusBar.setOverlaysWebView({ overlay: true });
+          await StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light });
+          if (Capacitor.getPlatform() === 'android') {
+            await StatusBar.setBackgroundColor({ color: '#00000000' });
+          }
+        } catch {
+          // ignore if StatusBar plugin is unavailable
+        }
+      })();
+    }
     try {
       localStorage.setItem(STORAGE_KEYS.theme, isDark ? 'dark' : 'light');
     } catch {
@@ -300,7 +319,50 @@ export default function App() {
   // Firebase Auth readiness gate — bootstrap member doc BEFORE attaching realtime listeners
   useEffect(() => {
     let active = true;
+    let retryTimer: number | null = null;
+    let retriedOnce = false;
+
+    const bootstrapCloud = (isRetry: boolean) => {
+      void cloudSync
+        .ensureWorkspaceMember(currentUserRef.current)
+        .then(() => {
+          if (active) {
+            setCloudReady(true);
+            setCloudError(null);
+          }
+        })
+        .catch((err) => {
+          console.warn('Cloud member bootstrap failed:', err);
+          if (!active) return;
+          setCloudReady(false);
+          const raw = err instanceof Error ? err.message : '';
+          const lower = raw.toLowerCase();
+          const isQuota = lower.includes('quota');
+          const isPermission = lower.includes('permission');
+
+          if (!isQuota && !isPermission && !isRetry && !retriedOnce) {
+            retriedOnce = true;
+            retryTimer = window.setTimeout(() => {
+              if (active) bootstrapCloud(true);
+            }, 3000);
+            return;
+          }
+
+          const friendly = isQuota
+            ? 'Kuota Firestore harian tercapai. Coba lagi nanti.'
+            : isPermission
+              ? 'Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Google.'
+              : 'Gagal menyiapkan koneksi cloud. Coba hubungkan ulang Google.';
+          setCloudError(friendly);
+          showToast(friendly, 'error');
+        });
+    };
+
     const unsub = cloudSync.subscribeAuth((fbUser) => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
       const verified = Boolean(fbUser && fbUser.emailVerified);
       setCloudConnected(verified);
       setCloudUid(verified && fbUser ? fbUser.uid : null);
@@ -310,31 +372,47 @@ export default function App() {
         return;
       }
       setCloudError(null);
-      void cloudSync
-        .ensureWorkspaceMember(currentUserRef.current)
-        .then(() => {
-          if (active) setCloudReady(true);
-        })
-        .catch((err) => {
-          console.warn('Cloud member bootstrap failed:', err);
-          if (active) {
-            setCloudReady(false);
-            const raw = err instanceof Error ? err.message : '';
-            const friendly = raw.toLowerCase().includes('quota')
-              ? 'Kuota Firestore harian tercapai. Coba lagi nanti.'
-              : raw.toLowerCase().includes('permission')
-                ? 'Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Google.'
-                : 'Gagal menyiapkan koneksi cloud. Coba hubungkan ulang Google.';
-            setCloudError(friendly);
-            showToast(friendly, 'error');
-          }
-        });
+      bootstrapCloud(false);
     });
     return () => {
       active = false;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       unsub();
     };
-  }, [cloudSync, currentUserId, authRefreshNonce]);
+  }, [cloudSync, currentUserId, authRefreshNonce, showToast]);
+
+  // Auto-reconnect Cloud when returning online or resuming the app from background
+  useEffect(() => {
+    const attemptReconnect = () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      void testConnection();
+      if (cloudReady) return;
+      const fbUser = auth.currentUser;
+      if (fbUser) {
+        void fbUser
+          .reload()
+          .catch(() => undefined)
+          .finally(() => {
+            setAuthRefreshNonce((n) => n + 1);
+          });
+      } else if (cloudError) {
+        setAuthRefreshNonce((n) => n + 1);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        attemptReconnect();
+      }
+    };
+
+    window.addEventListener('online', attemptReconnect);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('online', attemptReconnect);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [cloudReady, cloudError]);
 
   const handleCloudListenerError = useCallback((msg: string) => {
     setCloudError(msg);

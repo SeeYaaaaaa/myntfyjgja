@@ -9,7 +9,7 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     iosScheme: 'capacitor',
     // Uncomment baris di bawah jika ingin aplikasi memuat langsung dari domain HTTPS online
-    // url: 'https://domain-anda.com',
+    // url: 'https://mynotifyjgja.vercel.app',
     // cleartext: false,
   },
   android: {
@@ -17,22 +17,23 @@ const config: CapacitorConfig = {
     backgroundColor: '#090c14',
   },
   ios: {
-    contentInset: 'automatic',
+    // 'never' agar CSS env(safe-area-inset-*) menangani status bar/notch secara presisi tanpa padding ganda
+    contentInset: 'never',
     backgroundColor: '#090c14',
     preferredContentMode: 'mobile',
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 1200,
+      launchShowDuration: 900,
       launchAutoHide: true,
       backgroundColor: '#090c14',
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
     },
     StatusBar: {
-      overlaysWebView: false,
+      overlaysWebView: true,
       style: 'DARK',
-      backgroundColor: '#ef4444',
+      backgroundColor: '#00000000',
     },
     Keyboard: {
       resize: 'native',

@@ -1,10 +1,12 @@
 import { initializeApp, getApps } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
   getAuth,
   sendEmailVerification,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -22,6 +24,11 @@ const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 // CRITICAL: Pass firestoreDatabaseId explicitly so Enterprise database resolves properly
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+if (typeof window !== 'undefined') {
+  void setPersistence(auth, browserLocalPersistence).catch(() => {
+    // Fallback to Firebase default persistence if storage is unavailable
+  });
+}
 export const googleProvider = new GoogleAuthProvider();
 export const firebaseProjectId = firebaseConfig.projectId;
 
@@ -81,9 +88,9 @@ let connectionTested = false;
 
 export async function testConnection(): Promise<boolean> {
   if (connectionTested) return true;
-  connectionTested = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    connectionTested = true;
     return true;
   } catch (error) {
     if (
@@ -96,6 +103,7 @@ export async function testConnection(): Promise<boolean> {
       return false;
     }
     // permission-denied or not-found confirms the Firestore backend responded
+    connectionTested = true;
     return true;
   }
 }

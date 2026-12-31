@@ -19,7 +19,7 @@ export function ToastContainer({
     <div
       id="toastContainer"
       aria-live="polite"
-      className="fixed top-4 right-4 z-[90] flex flex-col gap-2.5 w-80 max-w-[calc(100vw-2rem)] pointer-events-none"
+      className="fixed safe-toast-anchor z-[90] flex flex-col gap-2.5 w-80 max-w-[calc(100vw-2rem)] pointer-events-none"
     >
       {tagPopups.map((notif) => (
         <div

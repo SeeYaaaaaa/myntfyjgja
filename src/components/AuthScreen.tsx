@@ -418,8 +418,8 @@ export function AuthScreen({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-        <div className="glass-strong w-full max-w-md max-h-[95dvh] overflow-y-auto rounded-3xl p-7 space-y-5 relative animate-popup-bounce">
+      <div className="fixed inset-0 z-50 flex items-center justify-center safe-fullscreen-overlay overflow-y-auto">
+        <div className="glass-strong w-full max-w-md max-h-full overflow-y-auto rounded-3xl p-6 sm:p-7 space-y-5 relative animate-popup-bounce">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg">
@@ -671,7 +671,7 @@ export function AuthScreen({
       {/* Real Firebase Email Verification Modal */}
       {verifyModalOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center safe-fullscreen-overlay overflow-y-auto"
           onClick={() => setVerifyModalOpen(false)}
         >
           <div
@@ -788,7 +788,7 @@ export function AuthScreen({
       {/* Reset Password Modal (Real Firebase Reset Email) */}
       {resetModalOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center safe-fullscreen-overlay overflow-y-auto"
           onClick={() => setResetModalOpen(false)}
         >
           <form
@@ -864,7 +864,7 @@ export function AuthScreen({
       {/* Face ID Modal */}
       {faceIdOpen && (
         <div
-          className="fixed inset-0 z-[75] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[75] bg-black/50 backdrop-blur-sm flex items-center justify-center safe-fullscreen-overlay overflow-y-auto"
           onClick={() => {
             stopFaceCamera();
             setFaceIdOpen(false);
