@@ -52,6 +52,7 @@ import {
   isSafeImageUrl,
   makeInitialsAvatar,
 } from './utils/chatLogic';
+import { formatCloudAuthError } from './firebase';
 import { getCloudSyncClient } from './utils/firebaseSync';
 import {
   getNotificationPermission,
@@ -317,7 +318,14 @@ export default function App() {
           console.warn('Cloud member bootstrap failed:', err);
           if (active) {
             setCloudReady(false);
-            setCloudError('Gagal menyiapkan koneksi cloud. Coba hubungkan ulang Google.');
+            const raw = err instanceof Error ? err.message : '';
+            const friendly = raw.toLowerCase().includes('quota')
+              ? 'Kuota Firestore harian tercapai. Coba lagi nanti.'
+              : raw.toLowerCase().includes('permission')
+                ? 'Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Google.'
+                : 'Gagal menyiapkan koneksi cloud. Coba hubungkan ulang Google.';
+            setCloudError(friendly);
+            showToast(friendly, 'error');
           }
         });
     });
@@ -695,10 +703,10 @@ export default function App() {
         showToast('Berhasil terhubung ke Cloud Realtime!', 'success');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (!msg.includes('popup-closed-by-user')) {
-        setCloudError('Gagal menghubungkan akun Cloud Google.');
-        showToast('Gagal menghubungkan akun Cloud Google.', 'error');
+      const parsed = formatCloudAuthError(err);
+      if (!parsed.cancelled) {
+        setCloudError(parsed.message);
+        showToast(parsed.message, 'error');
       }
     } finally {
       setCloudConnecting(false);

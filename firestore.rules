@@ -210,7 +210,7 @@ service cloud.firestore {
 
     // --- Collection: workspaces ---
     match /workspaces/{workspaceId} {
-      allow get: if isValidId(workspaceId) && isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid || exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)));
+      allow get: if isValidId(workspaceId) && isSignedIn();
       allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
       allow create: if isSignedIn()
         && isValidId(workspaceId)

@@ -101,12 +101,11 @@ export function parseReactions(raw: unknown): Record<string, string[]> | undefin
 }
 
 const mapDisplayRole = (
-  user: User | null | undefined,
+  _user: User | null | undefined,
   fbUser: FirebaseUser
 ): 'Staff' | 'Leader' | 'Trainer' | 'Admin' => {
+  // Firestore rules reserve role elevation to Admin; keep job title in `position`
   if (fbUser.email === ADMIN_BOOTSTRAP_EMAIL && fbUser.emailVerified) return 'Admin';
-  if (user?.role === 'Trainer') return 'Trainer';
-  if (user?.role === 'Spv' || user?.role === 'Lead' || user?.role === 'Manager') return 'Leader';
   return 'Staff';
 };
 

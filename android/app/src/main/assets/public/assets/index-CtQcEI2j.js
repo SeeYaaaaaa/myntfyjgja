@@ -670,7 +670,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 };
 var __vitePreloadThunk = (factory, deps, importerUrl) => __vitePreload(factory, deps, importerUrl).then((thunk) => thunk?.());
 // node_modules/@capacitor/splash-screen/dist/esm/index.js
-var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-BsISlf5R.js").then((m) => () => new m.SplashScreenWeb()), []) });
+var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-DqrCX7Rk.js").then((m) => () => new m.SplashScreenWeb()), []) });
 // node_modules/@capacitor/status-bar/dist/esm/definitions.js
 var Style;
 (function(Style) {
@@ -48090,6 +48090,24 @@ function _setTrustedScriptSrc(script, url) {
 * limitations under the License.
 */
 registerCoreComponents("");
+// node_modules/firebase/app/dist/esm/index.esm.js
+/**
+* @license
+* Copyright 2020 Google LLC
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*   http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
+*/
+registerVersion("firebase", "13.5.1", "app");
 // node_modules/@firebase/auth/dist/esm/index-C5ZymWcx.js
 /**
 * @license
@@ -84194,24 +84212,6 @@ function __PRIVATE_registerFirestore(e, t = true) {
 		}, a._setSettings(r), a;
 	}, "PUBLIC").setMultipleInstances(true)), registerVersion(Ct, vt, e), registerVersion(Ct, vt, "esm2020");
 }());
-// node_modules/firebase/app/dist/esm/index.esm.js
-/**
-* @license
-* Copyright 2020 Google LLC
-*
-* Licensed under the Apache License, Version 2.0 (the "License");
-* you may not use this file except in compliance with the License.
-* You may obtain a copy of the License at
-*
-*   http://www.apache.org/licenses/LICENSE-2.0
-*
-* Unless required by applicable law or agreed to in writing, software
-* distributed under the License is distributed on an "AS IS" BASIS,
-* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-* See the License for the specific language governing permissions and
-* limitations under the License.
-*/
-registerVersion("firebase", "13.5.1", "app");
 var firebase_applet_config_default = {
 	projectId: "xenon-sonar-ptpdm",
 	appId: "1:371538297884:web:821967cee5446376e78bd9",
@@ -84275,7 +84275,48 @@ async function testConnection() {
 	}
 }
 async function signInWithGoogle() {
+	googleProvider.setCustomParameters({ prompt: "select_account" });
 	return signInWithPopup(auth, googleProvider);
+}
+function formatCloudAuthError(error) {
+	const code = typeof error === "object" && error !== null && "code" in error ? String(error.code || "") : "";
+	const rawMessage = error instanceof Error ? error.message : String(error || "");
+	const host = typeof window !== "undefined" ? window.location.hostname : "";
+	if (code === "auth/popup-closed-by-user" || rawMessage.includes("popup-closed-by-user")) return {
+		cancelled: true,
+		code: code || "auth/popup-closed-by-user",
+		message: ""
+	};
+	if (code === "auth/cancelled-popup-request") return {
+		cancelled: true,
+		code,
+		message: ""
+	};
+	if (code === "auth/unauthorized-domain" || rawMessage.includes("unauthorized-domain")) return {
+		cancelled: false,
+		code: "auth/unauthorized-domain",
+		message: host ? `Domain "${host}" belum diizinkan di Firebase Auth → Authorized domains.` : "Domain aplikasi belum diizinkan di Firebase Auth → Authorized domains."
+	};
+	if (code === "auth/popup-blocked" || rawMessage.includes("popup-blocked")) return {
+		cancelled: false,
+		code: "auth/popup-blocked",
+		message: "Popup login Google diblokir browser. Izinkan popup lalu coba lagi."
+	};
+	if (code === "auth/operation-not-allowed") return {
+		cancelled: false,
+		code,
+		message: "Login Google belum diaktifkan di Firebase Console → Authentication."
+	};
+	if (code === "auth/network-request-failed") return {
+		cancelled: false,
+		code,
+		message: "Koneksi internet ke server Google/Firebase gagal. Periksa jaringan Anda."
+	};
+	return {
+		cancelled: false,
+		code,
+		message: code ? `Gagal terhubung ke Cloud (${code}).` : "Gagal menghubungkan akun Cloud Google."
+	};
 }
 async function signOutCloud() {
 	return signOut(auth);
@@ -84334,10 +84375,8 @@ function parseReactions(raw) {
 		return;
 	}
 }
-var mapDisplayRole = (user, fbUser) => {
+var mapDisplayRole = (_user, fbUser) => {
 	if (fbUser.email === ADMIN_BOOTSTRAP_EMAIL && fbUser.emailVerified) return "Admin";
-	if (user?.role === "Trainer") return "Trainer";
-	if (user?.role === "Spv" || user?.role === "Lead" || user?.role === "Manager") return "Leader";
 	return "Staff";
 };
 function getVerifiedUser() {
@@ -85114,7 +85153,10 @@ function App() {
 				console.warn("Cloud member bootstrap failed:", err);
 				if (active) {
 					setCloudReady(false);
-					setCloudError("Gagal menyiapkan koneksi cloud. Coba hubungkan ulang Google.");
+					const raw = err instanceof Error ? err.message : "";
+					const friendly = raw.toLowerCase().includes("quota") ? "Kuota Firestore harian tercapai. Coba lagi nanti." : raw.toLowerCase().includes("permission") ? "Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Google." : "Gagal menyiapkan koneksi cloud. Coba hubungkan ulang Google.";
+					setCloudError(friendly);
+					showToast(friendly, "error");
 				}
 			});
 		});
@@ -85444,9 +85486,10 @@ function App() {
 				showToast("Berhasil terhubung ke Cloud Realtime!", "success");
 			}
 		} catch (err) {
-			if (!(err instanceof Error ? err.message : "").includes("popup-closed-by-user")) {
-				setCloudError("Gagal menghubungkan akun Cloud Google.");
-				showToast("Gagal menghubungkan akun Cloud Google.", "error");
+			const parsed = formatCloudAuthError(err);
+			if (!parsed.cancelled) {
+				setCloudError(parsed.message);
+				showToast(parsed.message, "error");
 			}
 		} finally {
 			setCloudConnecting(false);

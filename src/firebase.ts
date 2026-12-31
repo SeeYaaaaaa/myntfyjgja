@@ -96,7 +96,65 @@ export async function testConnection(): Promise<boolean> {
 }
 
 export async function signInWithGoogle() {
+  googleProvider.setCustomParameters({ prompt: 'select_account' });
   return signInWithPopup(auth, googleProvider);
+}
+
+export function formatCloudAuthError(error: unknown): {
+  cancelled: boolean;
+  code: string;
+  message: string;
+} {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const rawMessage = error instanceof Error ? error.message : String(error || '');
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  if (code === 'auth/popup-closed-by-user' || rawMessage.includes('popup-closed-by-user')) {
+    return { cancelled: true, code: code || 'auth/popup-closed-by-user', message: '' };
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return { cancelled: true, code, message: '' };
+  }
+  if (code === 'auth/unauthorized-domain' || rawMessage.includes('unauthorized-domain')) {
+    return {
+      cancelled: false,
+      code: 'auth/unauthorized-domain',
+      message: host
+        ? `Domain "${host}" belum diizinkan di Firebase Auth → Authorized domains.`
+        : 'Domain aplikasi belum diizinkan di Firebase Auth → Authorized domains.',
+    };
+  }
+  if (code === 'auth/popup-blocked' || rawMessage.includes('popup-blocked')) {
+    return {
+      cancelled: false,
+      code: 'auth/popup-blocked',
+      message: 'Popup login Google diblokir browser. Izinkan popup lalu coba lagi.',
+    };
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return {
+      cancelled: false,
+      code,
+      message: 'Login Google belum diaktifkan di Firebase Console → Authentication.',
+    };
+  }
+  if (code === 'auth/network-request-failed') {
+    return {
+      cancelled: false,
+      code,
+      message: 'Koneksi internet ke server Google/Firebase gagal. Periksa jaringan Anda.',
+    };
+  }
+  return {
+    cancelled: false,
+    code,
+    message: code
+      ? `Gagal terhubung ke Cloud (${code}).`
+      : 'Gagal menghubungkan akun Cloud Google.',
+  };
 }
 
 export async function signOutCloud() {
