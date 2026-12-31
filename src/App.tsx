@@ -316,20 +316,23 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [currentUser, reminders, pushEnabled, pushPermission, showToast]);
 
-  // Firebase Auth readiness gate — bootstrap member doc BEFORE attaching realtime listeners
+  // Firebase Auth readiness gate — auto-connect immediately on every app launch
   useEffect(() => {
     let active = true;
     let retryTimer: number | null = null;
-    let retriedOnce = false;
+    let retryAttempt = 0;
+    const retryDelaysMs = [2000, 5000, 10_000];
 
-    const bootstrapCloud = (isRetry: boolean) => {
+    const bootstrapCloud = () => {
+      setCloudConnecting(true);
       void cloudSync
         .ensureWorkspaceMember(currentUserRef.current)
         .then(() => {
-          if (active) {
-            setCloudReady(true);
-            setCloudError(null);
-          }
+          if (!active) return;
+          retryAttempt = 0;
+          setCloudReady(true);
+          setCloudError(null);
+          setCloudConnecting(false);
         })
         .catch((err) => {
           console.warn('Cloud member bootstrap failed:', err);
@@ -341,25 +344,43 @@ export default function App() {
           const isPermission = lower.includes('permission');
           const isTimeout = lower.includes('timeout') || lower.includes('batas waktu');
 
-          if (!isQuota && !isPermission && !isRetry && !retriedOnce) {
-            retriedOnce = true;
+          if (!isQuota && !isPermission && retryAttempt < retryDelaysMs.length) {
+            const delay = retryDelaysMs[retryAttempt];
+            retryAttempt += 1;
+            setCloudConnecting(true);
+            setCloudError('Menyambungkan ulang ke Cloud...');
             retryTimer = window.setTimeout(() => {
-              if (active) bootstrapCloud(true);
-            }, 2500);
+              if (active) bootstrapCloud();
+            }, delay);
             return;
           }
 
+          setCloudConnecting(false);
           const friendly = isQuota
             ? 'Kuota Firestore harian tercapai. Coba lagi nanti.'
             : isPermission
               ? 'Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Anda.'
               : isTimeout
-                ? 'Koneksi ke Cloud lambat (timeout). Periksa sinyal internet dan aplikasi akan mencoba menyambung ulang otomatis.'
+                ? 'Koneksi ke Cloud lambat (timeout). Aplikasi akan mencoba menyambung ulang otomatis.'
                 : 'Gagal menyiapkan koneksi cloud. Coba hubungkan ulang akun Anda.';
           setCloudError(friendly);
           showToast(friendly, 'error');
         });
     };
+
+    setCloudConnecting(true);
+    if (typeof auth.authStateReady === 'function') {
+      void auth
+        .authStateReady()
+        .catch(() => undefined)
+        .finally(() => {
+          if (!active) return;
+          const fbUser = auth.currentUser;
+          if (!fbUser || !fbUser.emailVerified) {
+            setCloudConnecting(false);
+          }
+        });
+    }
 
     const unsub = cloudSync.subscribeAuth((fbUser) => {
       if (retryTimer !== null) {
@@ -371,11 +392,13 @@ export default function App() {
       setCloudUid(verified && fbUser ? fbUser.uid : null);
       if (!verified) {
         setCloudReady(false);
+        setCloudConnecting(false);
         setCloudError(null);
         return;
       }
+      retryAttempt = 0;
       setCloudError(null);
-      bootstrapCloud(false);
+      bootstrapCloud();
     });
     return () => {
       active = false;
@@ -775,11 +798,32 @@ export default function App() {
     setCloudConnecting(true);
     setCloudError(null);
     try {
-      if (cloudConnected) {
+      if (cloudReady && cloudConnected) {
         void cloudSync.syncMemberPresence(currentUserRef.current, false);
         await cloudSync.disconnectCloud();
         setCloudReady(false);
         showToast('Koneksi cloud diputuskan (mode lokal).', 'info');
+      } else if (auth.currentUser) {
+        // Retry existing Firebase session directly without triggering a popup
+        await auth.currentUser.reload().catch(() => undefined);
+        if (auth.currentUser.emailVerified) {
+          setAuthRefreshNonce((n) => n + 1);
+          showToast('Menyambungkan ulang ke Cloud Realtime...', 'info');
+        } else {
+          showToast(
+            'Email Anda belum diverifikasi. Klik tautan verifikasi di inbox/spam Anda terlebih dahulu.',
+            'info'
+          );
+        }
+      } else if (Capacitor.isNativePlatform()) {
+        const loginInput = document.getElementById('loginEmail');
+        if (loginInput instanceof HTMLInputElement) {
+          loginInput.focus();
+        }
+        const msg =
+          'Di aplikasi HP, masuk dengan Email & Password terdaftar agar Cloud langsung terhubung otomatis.';
+        setCloudError(msg);
+        showToast(msg, 'info');
       } else {
         await cloudSync.connectGoogle();
         showToast('Berhasil terhubung ke Cloud Realtime!', 'success');
@@ -793,7 +837,7 @@ export default function App() {
     } finally {
       setCloudConnecting(false);
     }
-  }, [cloudConnected, cloudConnecting, cloudSync, showToast]);
+  }, [cloudReady, cloudConnected, cloudConnecting, cloudSync, showToast]);
 
   // Presence heartbeat & clean offline status on unload
   useEffect(() => {

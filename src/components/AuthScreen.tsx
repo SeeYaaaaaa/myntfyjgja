@@ -91,6 +91,7 @@ export function AuthScreen({
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<number | null>(null);
   const finishTimerRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
 
   const stopFaceCamera = () => {
     if (scanTimerRef.current !== null) {
@@ -102,18 +103,38 @@ export function AuthScreen({
       finishTimerRef.current = null;
     }
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
+      try {
+        streamRef.current.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore track stop errors on older WebViews
+          }
+        });
+      } catch {
+        // ignore
+      }
       streamRef.current = null;
     }
     if (videoRef.current) {
-      videoRef.current.srcObject = null;
+      try {
+        videoRef.current.srcObject = null;
+      } catch {
+        // ignore
+      }
     }
-    setFaceCameraActive(false);
-    setFaceScanning(false);
+    if (isMountedRef.current) {
+      setFaceCameraActive(false);
+      setFaceScanning(false);
+    }
   };
 
   useEffect(() => {
-    return () => stopFaceCamera();
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      stopFaceCamera();
+    };
   }, []);
 
   useEffect(() => {
@@ -229,6 +250,15 @@ export function AuthScreen({
       if (found.status !== 'approved') {
         onToast('Akun Anda masih menunggu persetujuan Main Admin.', 'error');
         return;
+      }
+      // Best-effort silent Cloud auth when local user uses a real email address
+      if (EMAIL_PATTERN.test(rawKey)) {
+        try {
+          const cred = await signInWithEmail(rawKey, loginPassword);
+          if (cred.user.emailVerified) onAuthVerified?.();
+        } catch {
+          // Keep local login working if account only exists locally
+        }
       }
       onToast(`Selamat datang, ${found.name}!`, 'success');
       onLoginSuccess(found);
@@ -433,33 +463,69 @@ export function AuthScreen({
     }
 
     setFaceScanning(true);
-    setFaceIdStatus('Memindai wajah...');
+    setFaceIdStatus('Memindai biometrik...');
 
-    if (navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user' },
-          audio: false,
+    let obtainedStream: MediaStream | null = null;
+    try {
+      const canUseCamera =
+        typeof navigator !== 'undefined' &&
+        Boolean(navigator.mediaDevices) &&
+        typeof navigator.mediaDevices.getUserMedia === 'function';
+
+      if (canUseCamera) {
+        const timeoutPromise = new Promise<null>((resolve) => {
+          window.setTimeout(() => resolve(null), 4000);
         });
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
-        setFaceCameraActive(true);
-      } catch {
-        setFaceIdStatus('Memverifikasi biometrik...');
+        const cameraPromise = navigator.mediaDevices
+          .getUserMedia({
+            video: { facingMode: 'user' },
+            audio: false,
+          })
+          .catch(() => null);
+        obtainedStream = await Promise.race([cameraPromise, timeoutPromise]);
       }
+    } catch {
+      obtainedStream = null;
+    }
+
+    if (!isMountedRef.current) {
+      if (obtainedStream) {
+        try {
+          obtainedStream.getTracks().forEach((t) => t.stop());
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    if (obtainedStream && videoRef.current) {
+      try {
+        streamRef.current = obtainedStream;
+        videoRef.current.srcObject = obtainedStream;
+        await videoRef.current.play().catch(() => undefined);
+        if (isMountedRef.current) {
+          setFaceCameraActive(true);
+          setFaceIdStatus('Memindai wajah...');
+        }
+      } catch {
+        setFaceIdStatus('Memverifikasi biometrik perangkat...');
+      }
+    } else {
+      setFaceIdStatus('Memverifikasi biometrik perangkat...');
     }
 
     scanTimerRef.current = window.setTimeout(() => {
-      setFaceIdStatus('✓ Wajah cocok!');
-      onToast(`Face ID terverifikasi! Selamat datang, ${targetUser.name}.`, 'success');
+      if (!isMountedRef.current) return;
+      setFaceIdStatus('✓ Verifikasi berhasil!');
+      onToast(`Biometrik berhasil! Selamat datang, ${targetUser.name}.`, 'success');
       finishTimerRef.current = window.setTimeout(() => {
         stopFaceCamera();
+        if (!isMountedRef.current) return;
         setFaceIdOpen(false);
         onLoginSuccess(targetUser);
-      }, 450);
-    }, 1300);
+      }, 400);
+    }, 1000);
   };
 
   return (

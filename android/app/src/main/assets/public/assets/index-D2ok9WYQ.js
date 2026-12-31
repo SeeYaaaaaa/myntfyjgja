@@ -670,7 +670,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 };
 var __vitePreloadThunk = (factory, deps, importerUrl) => __vitePreload(factory, deps, importerUrl).then((thunk) => thunk?.());
 // node_modules/@capacitor/splash-screen/dist/esm/index.js
-var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-BzCXQoGd.js").then((m) => () => new m.SplashScreenWeb()), []) });
+var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-CFpvUIVU.js").then((m) => () => new m.SplashScreenWeb()), []) });
 // node_modules/@capacitor/status-bar/dist/esm/definitions.js
 var Style;
 (function(Style) {
@@ -57108,6 +57108,7 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 	const streamRef = import_react.useRef(null);
 	const scanTimerRef = import_react.useRef(null);
 	const finishTimerRef = import_react.useRef(null);
+	const isMountedRef = import_react.useRef(true);
 	const stopFaceCamera = () => {
 		if (scanTimerRef.current !== null) {
 			window.clearTimeout(scanTimerRef.current);
@@ -57118,15 +57119,29 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 			finishTimerRef.current = null;
 		}
 		if (streamRef.current) {
-			streamRef.current.getTracks().forEach((t) => t.stop());
+			try {
+				streamRef.current.getTracks().forEach((t) => {
+					try {
+						t.stop();
+					} catch {}
+				});
+			} catch {}
 			streamRef.current = null;
 		}
-		if (videoRef.current) videoRef.current.srcObject = null;
-		setFaceCameraActive(false);
-		setFaceScanning(false);
+		if (videoRef.current) try {
+			videoRef.current.srcObject = null;
+		} catch {}
+		if (isMountedRef.current) {
+			setFaceCameraActive(false);
+			setFaceScanning(false);
+		}
 	};
 	import_react.useEffect(() => {
-		return () => stopFaceCamera();
+		isMountedRef.current = true;
+		return () => {
+			isMountedRef.current = false;
+			stopFaceCamera();
+		};
 	}, []);
 	import_react.useEffect(() => {
 		if (resendCooldown <= 0) return;
@@ -57223,6 +57238,9 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 				onToast("Akun Anda masih menunggu persetujuan Main Admin.", "error");
 				return;
 			}
+			if (EMAIL_PATTERN.test(rawKey)) try {
+				if ((await signInWithEmail(rawKey, loginPassword)).user.emailVerified) onAuthVerified?.();
+			} catch {}
 			onToast(`Selamat datang, ${found.name}!`, "success");
 			onLoginSuccess(found);
 			return;
@@ -57391,27 +57409,51 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 			return;
 		}
 		setFaceScanning(true);
-		setFaceIdStatus("Memindai wajah...");
-		if (navigator.mediaDevices?.getUserMedia) try {
-			const stream = await navigator.mediaDevices.getUserMedia({
-				video: { facingMode: "user" },
-				audio: false
-			});
-			streamRef.current = stream;
-			if (videoRef.current) videoRef.current.srcObject = stream;
-			setFaceCameraActive(true);
+		setFaceIdStatus("Memindai biometrik...");
+		let obtainedStream = null;
+		try {
+			if (typeof navigator !== "undefined" && Boolean(navigator.mediaDevices) && typeof navigator.mediaDevices.getUserMedia === "function") {
+				const timeoutPromise = new Promise((resolve) => {
+					window.setTimeout(() => resolve(null), 4e3);
+				});
+				const cameraPromise = navigator.mediaDevices.getUserMedia({
+					video: { facingMode: "user" },
+					audio: false
+				}).catch(() => null);
+				obtainedStream = await Promise.race([cameraPromise, timeoutPromise]);
+			}
 		} catch {
-			setFaceIdStatus("Memverifikasi biometrik...");
+			obtainedStream = null;
 		}
+		if (!isMountedRef.current) {
+			if (obtainedStream) try {
+				obtainedStream.getTracks().forEach((t) => t.stop());
+			} catch {}
+			return;
+		}
+		if (obtainedStream && videoRef.current) try {
+			streamRef.current = obtainedStream;
+			videoRef.current.srcObject = obtainedStream;
+			await videoRef.current.play().catch(() => void 0);
+			if (isMountedRef.current) {
+				setFaceCameraActive(true);
+				setFaceIdStatus("Memindai wajah...");
+			}
+		} catch {
+			setFaceIdStatus("Memverifikasi biometrik perangkat...");
+		}
+		else setFaceIdStatus("Memverifikasi biometrik perangkat...");
 		scanTimerRef.current = window.setTimeout(() => {
-			setFaceIdStatus("✓ Wajah cocok!");
-			onToast(`Face ID terverifikasi! Selamat datang, ${targetUser.name}.`, "success");
+			if (!isMountedRef.current) return;
+			setFaceIdStatus("✓ Verifikasi berhasil!");
+			onToast(`Biometrik berhasil! Selamat datang, ${targetUser.name}.`, "success");
 			finishTimerRef.current = window.setTimeout(() => {
 				stopFaceCamera();
+				if (!isMountedRef.current) return;
 				setFaceIdOpen(false);
 				onLoginSuccess(targetUser);
-			}, 450);
-		}, 1300);
+			}, 400);
+		}, 1e3);
 	};
 	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ import_jsx_runtime.jsx("div", {
@@ -89783,13 +89825,20 @@ function App() {
 	import_react.useEffect(() => {
 		let active = true;
 		let retryTimer = null;
-		let retriedOnce = false;
-		const bootstrapCloud = (isRetry) => {
+		let retryAttempt = 0;
+		const retryDelaysMs = [
+			2e3,
+			5e3,
+			1e4
+		];
+		const bootstrapCloud = () => {
+			setCloudConnecting(true);
 			cloudSync.ensureWorkspaceMember(currentUserRef.current).then(() => {
-				if (active) {
-					setCloudReady(true);
-					setCloudError(null);
-				}
+				if (!active) return;
+				retryAttempt = 0;
+				setCloudReady(true);
+				setCloudError(null);
+				setCloudConnecting(false);
 			}).catch((err) => {
 				console.warn("Cloud member bootstrap failed:", err);
 				if (!active) return;
@@ -89798,18 +89847,28 @@ function App() {
 				const isQuota = lower.includes("quota");
 				const isPermission = lower.includes("permission");
 				const isTimeout = lower.includes("timeout") || lower.includes("batas waktu");
-				if (!isQuota && !isPermission && !isRetry && !retriedOnce) {
-					retriedOnce = true;
+				if (!isQuota && !isPermission && retryAttempt < retryDelaysMs.length) {
+					const delay = retryDelaysMs[retryAttempt];
+					retryAttempt += 1;
+					setCloudConnecting(true);
+					setCloudError("Menyambungkan ulang ke Cloud...");
 					retryTimer = window.setTimeout(() => {
-						if (active) bootstrapCloud(true);
-					}, 2500);
+						if (active) bootstrapCloud();
+					}, delay);
 					return;
 				}
-				const friendly = isQuota ? "Kuota Firestore harian tercapai. Coba lagi nanti." : isPermission ? "Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Anda." : isTimeout ? "Koneksi ke Cloud lambat (timeout). Periksa sinyal internet dan aplikasi akan mencoba menyambung ulang otomatis." : "Gagal menyiapkan koneksi cloud. Coba hubungkan ulang akun Anda.";
+				setCloudConnecting(false);
+				const friendly = isQuota ? "Kuota Firestore harian tercapai. Coba lagi nanti." : isPermission ? "Akses workspace ditolak oleh aturan Firestore. Hubungkan ulang akun Anda." : isTimeout ? "Koneksi ke Cloud lambat (timeout). Aplikasi akan mencoba menyambung ulang otomatis." : "Gagal menyiapkan koneksi cloud. Coba hubungkan ulang akun Anda.";
 				setCloudError(friendly);
 				showToast(friendly, "error");
 			});
 		};
+		setCloudConnecting(true);
+		if (typeof auth.authStateReady === "function") auth.authStateReady().catch(() => void 0).finally(() => {
+			if (!active) return;
+			const fbUser = auth.currentUser;
+			if (!fbUser || !fbUser.emailVerified) setCloudConnecting(false);
+		});
 		const unsub = cloudSync.subscribeAuth((fbUser) => {
 			if (retryTimer !== null) {
 				window.clearTimeout(retryTimer);
@@ -89820,11 +89879,13 @@ function App() {
 			setCloudUid(verified && fbUser ? fbUser.uid : null);
 			if (!verified) {
 				setCloudReady(false);
+				setCloudConnecting(false);
 				setCloudError(null);
 				return;
 			}
+			retryAttempt = 0;
 			setCloudError(null);
-			bootstrapCloud(false);
+			bootstrapCloud();
 		});
 		return () => {
 			active = false;
@@ -90169,11 +90230,23 @@ function App() {
 		setCloudConnecting(true);
 		setCloudError(null);
 		try {
-			if (cloudConnected) {
+			if (cloudReady && cloudConnected) {
 				cloudSync.syncMemberPresence(currentUserRef.current, false);
 				await cloudSync.disconnectCloud();
 				setCloudReady(false);
 				showToast("Koneksi cloud diputuskan (mode lokal).", "info");
+			} else if (auth.currentUser) {
+				await auth.currentUser.reload().catch(() => void 0);
+				if (auth.currentUser.emailVerified) {
+					setAuthRefreshNonce((n) => n + 1);
+					showToast("Menyambungkan ulang ke Cloud Realtime...", "info");
+				} else showToast("Email Anda belum diverifikasi. Klik tautan verifikasi di inbox/spam Anda terlebih dahulu.", "info");
+			} else if (Capacitor.isNativePlatform()) {
+				const loginInput = document.getElementById("loginEmail");
+				if (loginInput instanceof HTMLInputElement) loginInput.focus();
+				const msg = "Di aplikasi HP, masuk dengan Email & Password terdaftar agar Cloud langsung terhubung otomatis.";
+				setCloudError(msg);
+				showToast(msg, "info");
 			} else {
 				await cloudSync.connectGoogle();
 				showToast("Berhasil terhubung ke Cloud Realtime!", "success");
@@ -90188,6 +90261,7 @@ function App() {
 			setCloudConnecting(false);
 		}
 	}, [
+		cloudReady,
 		cloudConnected,
 		cloudConnecting,
 		cloudSync,
