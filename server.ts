@@ -17,6 +17,12 @@ import {
   normalizeOtpEmail,
   verifySignedOtpToken,
 } from './src/utils/otpToken.ts';
+import {
+  buildWhatsAppOtpMessage,
+  isValidWhatsAppNumber,
+  normalizeWhatsAppNumber,
+  toWhatsAppOtpTokenKey,
+} from './src/utils/whatsappPhone.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -181,6 +187,11 @@ async function createServer() {
       ok: true,
       service: 'MyNotify API',
       otpConfigured: Boolean((process.env.RESEND_API_KEY || '').trim()),
+      whatsappOtpConfigured: Boolean(
+        (process.env.FONNTE_TOKEN || '').trim() ||
+          ((process.env.WHATSAPP_ACCESS_TOKEN || '').trim() &&
+            (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim())
+      ),
       timestamp: new Date().toISOString(),
     });
   });
@@ -377,6 +388,195 @@ async function createServer() {
       }
 
       res.status(200).json({ verified: true, email });
+      return;
+    }
+
+    res.status(400).json({ error: 'Aksi OTP tidak dikenal. Gunakan "send" atau "verify".' });
+  });
+
+  app.post('/api/auth-whatsapp-otp', async (req, res) => {
+    const fonnteToken = (process.env.FONNTE_TOKEN || '').trim();
+    const metaToken = (process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
+    const metaPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+    const metaTemplate = (process.env.WHATSAPP_OTP_TEMPLATE_NAME || '').trim();
+    const signingSecret = (
+      process.env.OTP_SIGNING_SECRET ||
+      fonnteToken ||
+      metaToken
+    ).trim();
+
+    const hasFonnte = Boolean(fonnteToken);
+    const hasMeta = Boolean(metaToken && metaPhoneId);
+
+    if ((!hasFonnte && !hasMeta) || !signingSecret) {
+      res.status(503).json({
+        code: 'WHATSAPP_PROVIDER_NOT_CONFIGURED',
+        error:
+          'Gateway WhatsApp OTP belum dikonfigurasi di server. Tambahkan FONNTE_TOKEN (atau WHATSAPP_ACCESS_TOKEN & WHATSAPP_PHONE_NUMBER_ID) di Environment Variables.',
+      });
+      return;
+    }
+
+    const action = typeof req.body?.action === 'string' ? req.body.action.trim().toLowerCase() : '';
+    const phone = normalizeWhatsAppNumber(typeof req.body?.phone === 'string' ? req.body.phone : '');
+    if (!isValidWhatsAppNumber(phone)) {
+      res.status(400).json({
+        error: 'Format nomor WhatsApp tidak valid. Gunakan nomor aktif (contoh: 081234567890).',
+      });
+      return;
+    }
+
+    const tokenKey = toWhatsAppOtpTokenKey(phone);
+
+    if (action === 'send') {
+      const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : '';
+      const code = generateSecureOtpCode();
+      const message = buildWhatsAppOtpMessage({ name, code, expiresMinutes: 10 });
+      const { token, expiresAt } = createSignedOtpToken({
+        email: tokenKey,
+        code,
+        secret: signingSecret,
+      });
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10_000);
+      try {
+        let sendOk = false;
+        let sendError = '';
+
+        if (hasFonnte) {
+          const response = await fetch('https://api.fonnte.com/send', {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+              Authorization: fonnteToken,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              target: phone,
+              message,
+              countryCode: '62',
+            }),
+          });
+          const data = (await response.json().catch(() => ({}))) as {
+            status?: boolean;
+            reason?: string;
+            detail?: string;
+          };
+          if (response.ok && data.status !== false) {
+            sendOk = true;
+          } else {
+            sendError =
+              data.reason ||
+              data.detail ||
+              `Gateway Fonnte menolak pengiriman (status ${response.status}).`;
+          }
+        } else {
+          const payload = metaTemplate
+            ? {
+                messaging_product: 'whatsapp',
+                to: phone,
+                type: 'template',
+                template: {
+                  name: metaTemplate,
+                  language: { code: 'id' },
+                  components: [
+                    {
+                      type: 'body',
+                      parameters: [{ type: 'text', text: code }],
+                    },
+                  ],
+                },
+              }
+            : {
+                messaging_product: 'whatsapp',
+                to: phone,
+                type: 'text',
+                text: { body: message },
+              };
+          const response = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(metaPhoneId)}/messages`,
+            {
+              method: 'POST',
+              signal: controller.signal,
+              headers: {
+                Authorization: `Bearer ${metaToken}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(payload),
+            }
+          );
+          const data = (await response.json().catch(() => ({}))) as {
+            error?: { message?: string };
+          };
+          if (response.ok) {
+            sendOk = true;
+          } else {
+            sendError =
+              data.error?.message ||
+              `Meta WhatsApp Cloud API menolak pengiriman (status ${response.status}).`;
+          }
+        }
+
+        if (!sendOk) {
+          res.status(502).json({
+            code: 'WHATSAPP_SEND_FAILED',
+            error: sendError || 'Gagal mengirim kode OTP ke WhatsApp.',
+          });
+          return;
+        }
+
+        res.status(200).json({
+          sent: true,
+          phone,
+          otpToken: token,
+          expiresAt,
+        });
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.name === 'AbortError'
+            ? 'Waktu pengiriman kode OTP WhatsApp habis (10 detik). Coba lagi.'
+            : err instanceof Error
+              ? err.message
+              : 'Gagal menghubungi gateway WhatsApp.';
+        res.status(502).json({
+          code: 'WHATSAPP_SEND_FAILED',
+          error: msg,
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+      return;
+    }
+
+    if (action === 'verify') {
+      const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+      const otpToken = typeof req.body?.otpToken === 'string' ? req.body.otpToken.trim() : '';
+
+      if (!isValidOtpCode(code)) {
+        res.status(400).json({ error: 'Masukkan 6 digit kode OTP WhatsApp yang valid.' });
+        return;
+      }
+
+      const verified = verifySignedOtpToken({
+        email: tokenKey,
+        code,
+        token: otpToken,
+        secret: signingSecret,
+      });
+
+      if (!verified.ok) {
+        const msg =
+          verified.reason === 'expired'
+            ? 'Kode OTP WhatsApp sudah kedaluwarsa. Silakan kirim ulang kode baru.'
+            : verified.reason === 'mismatch'
+              ? 'Kode OTP tidak cocok. Periksa kembali pesan WhatsApp Anda.'
+              : 'Token OTP tidak valid. Silakan kirim ulang kode baru.';
+        res.status(400).json({ error: msg, reason: verified.reason });
+        return;
+      }
+
+      res.status(200).json({ verified: true, phone });
       return;
     }
 

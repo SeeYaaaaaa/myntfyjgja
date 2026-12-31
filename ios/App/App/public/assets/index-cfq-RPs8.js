@@ -670,7 +670,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 };
 var __vitePreloadThunk = (factory, deps, importerUrl) => __vitePreload(factory, deps, importerUrl).then((thunk) => thunk?.());
 // node_modules/@capacitor/splash-screen/dist/esm/index.js
-var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-CFpvUIVU.js").then((m) => () => new m.SplashScreenWeb()), []) });
+var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-BUKbdLoF.js").then((m) => () => new m.SplashScreenWeb()), []) });
 // node_modules/@capacitor/status-bar/dist/esm/definitions.js
 var Style;
 (function(Style) {
@@ -12479,6 +12479,23 @@ var LogOut = createLucideIcon("log-out", [
 		key: "1uf3rs"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Mail = createLucideIcon("mail", [["path", {
+	d: "m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7",
+	key: "132q7q"
+}], ["rect", {
+	x: "2",
+	y: "4",
+	width: "20",
+	height: "16",
+	rx: "2",
+	key: "izxlao"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -56994,6 +57011,9 @@ function extractHistoryItems(chat) {
 	});
 	return items.reverse();
 }
+function sanitizeOtpInput(raw) {
+	return raw.replace(/\D/g, "").slice(0, 6);
+}
 function isDuplicateUserEmail(users, email, excludeUserId) {
 	const normalized = email.trim().toLowerCase();
 	return users.some((u) => u.id !== excludeUserId && (u.email.toLowerCase() === normalized || u.id.toLowerCase() === normalized));
@@ -57074,6 +57094,43 @@ function makeInitialsAvatar(name, colorHex = "ef4444") {
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="#${colorHex}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="34" font-weight="800" fill="#ffffff">${(parts.length >= 2 ? parts[0][0] + parts[1][0] : (parts[0] || "MN").slice(0, 2)).toUpperCase()}</text></svg>`;
 	return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
+// src/utils/apiBase.ts
+var DEFAULT_NATIVE_API_ORIGIN = "https://mynotifyjgja.vercel.app";
+function resolveApiBaseUrl(params) {
+	const configured = (params?.envBaseUrl ?? (typeof import.meta !== "undefined" ? void 0 : "") ?? "").trim().replace(/\/+$/, "");
+	if (configured) return configured;
+	return params?.isNative ?? (typeof Capacitor !== "undefined" && typeof Capacitor.isNativePlatform === "function" && Capacitor.isNativePlatform()) ? DEFAULT_NATIVE_API_ORIGIN : "";
+}
+function resolveApiUrl(path, params) {
+	const cleanPath = path.startsWith("/") ? path : `/${path}`;
+	return `${resolveApiBaseUrl(params)}${cleanPath}`;
+}
+// src/utils/whatsappPhone.ts
+function normalizeWhatsAppNumber(raw) {
+	let digits = String(raw || "").replace(/\D/g, "");
+	if (!digits) return "";
+	if (digits.startsWith("00")) digits = digits.slice(2);
+	if (digits.startsWith("620")) digits = `62${digits.slice(3)}`;
+	else if (digits.startsWith("0")) digits = `62${digits.slice(1)}`;
+	else if (digits.startsWith("8")) digits = `62${digits}`;
+	return digits;
+}
+function isValidWhatsAppNumber(raw) {
+	const digits = normalizeWhatsAppNumber(raw);
+	return /^[1-9]\d{9,14}$/.test(digits);
+}
+function formatWhatsAppDisplay(raw) {
+	const digits = normalizeWhatsAppNumber(raw);
+	if (!digits) return "";
+	if (digits.startsWith("62") && digits.length >= 10) {
+		const rest = digits.slice(2);
+		const p1 = rest.slice(0, 3);
+		const p2 = rest.slice(3, 7);
+		const p3 = rest.slice(7);
+		return p3 ? `+62 ${p1}-${p2}-${p3}` : `+62 ${p1}-${p2}`;
+	}
+	return `+${digits}`;
+}
 // src/components/AuthScreen.tsx
 var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 var ADMIN_BOOTSTRAP_EMAIL$1 = "agungsamudroo@gmail.com";
@@ -57083,12 +57140,27 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 	const [loginPassword, setLoginPassword] = import_react.useState("");
 	const [showLoginPassword, setShowLoginPassword] = import_react.useState(false);
 	const [loginBusy, setLoginBusy] = import_react.useState(false);
+	const [regMethod, setRegMethod] = import_react.useState("email");
 	const [regName, setRegName] = import_react.useState("");
 	const [regEmail, setRegEmail] = import_react.useState("");
 	const [regPassword, setRegPassword] = import_react.useState("");
 	const [showRegPassword, setShowRegPassword] = import_react.useState(false);
 	const [regBusy, setRegBusy] = import_react.useState(false);
 	const [regError, setRegError] = import_react.useState(null);
+	const [waName, setWaName] = import_react.useState("");
+	const [waPhone, setWaPhone] = import_react.useState("");
+	const [waPassword, setWaPassword] = import_react.useState("");
+	const [showWaPassword, setShowWaPassword] = import_react.useState(false);
+	const [waBusy, setWaBusy] = import_react.useState(false);
+	const [waError, setWaError] = import_react.useState(null);
+	const [waModalOpen, setWaModalOpen] = import_react.useState(false);
+	const [waStep, setWaStep] = import_react.useState("otp");
+	const [waPending, setWaPending] = import_react.useState(null);
+	const [waOtpInput, setWaOtpInput] = import_react.useState("");
+	const [waOtpToken, setWaOtpToken] = import_react.useState("");
+	const [waVerifyBusy, setWaVerifyBusy] = import_react.useState(false);
+	const [waResendCooldown, setWaResendCooldown] = import_react.useState(0);
+	const [waModalError, setWaModalError] = import_react.useState(null);
 	const [verifyModalOpen, setVerifyModalOpen] = import_react.useState(false);
 	const [verifyStep, setVerifyStep] = import_react.useState("verify");
 	const [pendingReg, setPendingReg] = import_react.useState(null);
@@ -57150,6 +57222,13 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 		}, 1e3);
 		return () => window.clearInterval(timer);
 	}, [resendCooldown]);
+	import_react.useEffect(() => {
+		if (waResendCooldown <= 0) return;
+		const timer = window.setInterval(() => {
+			setWaResendCooldown((prev) => prev <= 1 ? 0 : prev - 1);
+		}, 1e3);
+		return () => window.clearInterval(timer);
+	}, [waResendCooldown]);
 	const finalizeVerifiedUser = (uid, name, email) => {
 		registerVerifiedUserRecord(uid, name, email);
 		onAuthVerified?.();
@@ -57198,13 +57277,19 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 				stopFaceCamera();
 				setFaceIdOpen(false);
 			} else if (resetModalOpen) setResetModalOpen(false);
-			else if (verifyModalOpen) setVerifyModalOpen(false);
+			else if (waModalOpen) {
+				setWaModalOpen(false);
+				setWaPending(null);
+				setWaOtpInput("");
+				setWaOtpToken("");
+			} else if (verifyModalOpen) setVerifyModalOpen(false);
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [
 		faceIdOpen,
 		resetModalOpen,
+		waModalOpen,
 		verifyModalOpen
 	]);
 	const registerVerifiedUserRecord = (uid, name, email) => {
@@ -57232,7 +57317,14 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 		e.preventDefault();
 		const rawKey = loginEmail.trim();
 		const key = rawKey.toLowerCase();
-		const found = users.find((u) => u.email.toLowerCase() === key || u.id.toLowerCase() === key);
+		const normalizedPhone = !EMAIL_PATTERN.test(rawKey) && isValidWhatsAppNumber(rawKey) ? normalizeWhatsAppNumber(rawKey) : "";
+		const found = users.find((u) => {
+			if (u.email.toLowerCase() === key || u.id.toLowerCase() === key) return true;
+			if (!normalizedPhone) return false;
+			const uPhone = normalizeWhatsAppNumber(u.phone || "");
+			const uEmailPhone = normalizeWhatsAppNumber(u.email || "");
+			return uPhone === normalizedPhone || uEmailPhone === normalizedPhone;
+		});
 		if (found && found.password && found.password === loginPassword) {
 			if (found.status !== "approved") {
 				onToast("Akun Anda masih menunggu persetujuan Main Admin.", "error");
@@ -57246,7 +57338,7 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 			return;
 		}
 		if (!EMAIL_PATTERN.test(rawKey)) {
-			onToast("Username/email atau password salah.", "error");
+			onToast("Username/email/WhatsApp atau password salah.", "error");
 			return;
 		}
 		setLoginBusy(true);
@@ -57368,6 +57460,162 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 			onToast(formatted.message, "error");
 		} finally {
 			setVerifyBusy(false);
+		}
+	};
+	const requestWhatsAppOtp = async (name, phone) => {
+		const resp = await fetch(resolveApiUrl("/api/auth-whatsapp-otp"), {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				action: "send",
+				name,
+				phone
+			})
+		});
+		const data = await resp.json().catch(() => ({}));
+		if (!resp.ok || !data.sent || !data.otpToken) throw new Error(data.error || "Gagal mengirim kode OTP WhatsApp. Periksa konfigurasi gateway WhatsApp di server.");
+		return data.otpToken;
+	};
+	const handleWaRegisterSubmit = async (e) => {
+		e.preventDefault();
+		setWaError(null);
+		const name = waName.trim();
+		const phone = normalizeWhatsAppNumber(waPhone);
+		if (!name) {
+			const msg = "Masukkan nama lengkap terlebih dahulu.";
+			setWaError(msg);
+			onToast(msg, "error");
+			return;
+		}
+		if (!isValidWhatsAppNumber(phone)) {
+			const msg = "Masukkan nomor WhatsApp aktif yang valid (contoh: 081234567890).";
+			setWaError(msg);
+			onToast(msg, "error");
+			return;
+		}
+		if (waPassword.length < 6) {
+			const msg = "Password minimal 6 karakter.";
+			setWaError(msg);
+			onToast(msg, "error");
+			return;
+		}
+		if (users.some((u) => {
+			const uPhone = normalizeWhatsAppNumber(u.phone || "");
+			const uEmailPhone = EMAIL_PATTERN.test(u.email) ? "" : normalizeWhatsAppNumber(u.email || "");
+			return u.id === `wa_${phone}` || uPhone === phone || uEmailPhone === phone;
+		})) {
+			const msg = "Nomor WhatsApp tersebut sudah terdaftar.";
+			setWaError(msg);
+			onToast(msg, "error");
+			return;
+		}
+		setWaBusy(true);
+		try {
+			const token = await requestWhatsAppOtp(name, phone);
+			setWaPending({
+				name,
+				phone,
+				password: waPassword
+			});
+			setWaOtpToken(token);
+			setWaOtpInput("");
+			setWaModalError(null);
+			setWaStep("otp");
+			setWaResendCooldown(60);
+			setWaModalOpen(true);
+			onToast(`Kode OTP 6 digit telah dikirim ke WhatsApp ${formatWhatsAppDisplay(phone)}.`, "success");
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : "Gagal mengirim kode OTP WhatsApp.";
+			setWaError(msg);
+			onToast(msg, "error");
+		} finally {
+			setWaBusy(false);
+		}
+	};
+	const handleWaResendOtp = async () => {
+		if (!waPending || waResendCooldown > 0 || waVerifyBusy) return;
+		setWaVerifyBusy(true);
+		setWaModalError(null);
+		try {
+			const token = await requestWhatsAppOtp(waPending.name, waPending.phone);
+			setWaOtpToken(token);
+			setWaOtpInput("");
+			setWaResendCooldown(60);
+			onToast(`Kode OTP baru dikirim ke WhatsApp ${formatWhatsAppDisplay(waPending.phone)}.`, "success");
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : "Gagal mengirim ulang kode OTP WhatsApp.";
+			setWaModalError(msg);
+			onToast(msg, "error");
+		} finally {
+			setWaVerifyBusy(false);
+		}
+	};
+	const handleWaVerifyOtp = async (e) => {
+		e.preventDefault();
+		if (!waPending || waVerifyBusy) return;
+		const code = sanitizeOtpInput(waOtpInput);
+		if (code.length !== 6) {
+			const msg = "Masukkan 6 digit kode OTP dari pesan WhatsApp Anda.";
+			setWaModalError(msg);
+			onToast(msg, "error");
+			return;
+		}
+		setWaVerifyBusy(true);
+		setWaModalError(null);
+		try {
+			const resp = await fetch(resolveApiUrl("/api/auth-whatsapp-otp"), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					action: "verify",
+					phone: waPending.phone,
+					code,
+					otpToken: waOtpToken
+				})
+			});
+			const data = await resp.json().catch(() => ({}));
+			if (!resp.ok || !data.verified) {
+				const msg = data.error || "Kode OTP tidak cocok atau sudah kedaluwarsa.";
+				setWaModalError(msg);
+				onToast(msg, "error");
+				return;
+			}
+			if (!users.some((u) => {
+				const uPhone = normalizeWhatsAppNumber(u.phone || "");
+				const uEmailPhone = EMAIL_PATTERN.test(u.email) ? "" : normalizeWhatsAppNumber(u.email || "");
+				return u.id === `wa_${waPending.phone}` || uPhone === waPending.phone || uEmailPhone === waPending.phone;
+			})) onRegisterUser({
+				id: `wa_${waPending.phone}`,
+				name: waPending.name,
+				email: waPending.phone,
+				phone: `+${waPending.phone}`,
+				password: waPending.password,
+				role: "Staff",
+				status: "pending",
+				emailVerified: false,
+				avatar: makeInitialsAvatar(waPending.name, "10b981"),
+				workId: "LP-NEW",
+				position: "Staff Baru",
+				dept: "Lionparcel Jogjakarta"
+			});
+			setWaPending({
+				...waPending,
+				password: ""
+			});
+			setWaOtpInput("");
+			setWaOtpToken("");
+			setWaName("");
+			setWaPhone("");
+			setWaPassword("");
+			setWaModalError(null);
+			setWaStep("done");
+			onToast("Nomor WhatsApp berhasil diverifikasi! Akun Anda telah terdaftar.", "success");
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : "Gagal memverifikasi kode OTP WhatsApp.";
+			setWaModalError(msg);
+			onToast(msg, "error");
+		} finally {
+			setWaVerifyBusy(false);
 		}
 	};
 	const handleOpenReset = () => {
@@ -57532,14 +57780,14 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
 								htmlFor: "loginEmail",
 								className: "block text-xs font-semibold mb-1",
-								children: "Username / Email"
+								children: "Username / Email / WhatsApp"
 							}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
 								id: "loginEmail",
 								type: "text",
 								required: true,
 								value: loginEmail,
 								onChange: (e) => setLoginEmail(e.target.value),
-								placeholder: "mainadmin",
+								placeholder: "mainadmin / email / 0812...",
 								className: "w-full px-4 py-2.5 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
 							})] }),
 							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
@@ -57594,74 +57842,172 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 								children: "Created by SeeYa"
 							})
 						]
-					}) : /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
-						onSubmit: handleRegisterSubmit,
+					}) : /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "space-y-3",
-						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
-								htmlFor: "regName",
-								className: "block text-xs font-semibold mb-1",
-								children: "Nama Lengkap"
-							}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
-								id: "regName",
-								type: "text",
-								required: true,
-								value: regName,
-								onChange: (e) => setRegName(e.target.value),
-								placeholder: "Budi Santoso",
-								className: "w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-							})] }),
-							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
-								htmlFor: "regEmail",
-								className: "block text-xs font-semibold mb-1",
-								children: "Alamat Email Aktif"
-							}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
-								id: "regEmail",
-								type: "email",
-								required: true,
-								value: regEmail,
-								onChange: (e) => setRegEmail(e.target.value),
-								placeholder: "budi@gmail.com",
-								className: "w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-							})] }),
-							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
-								htmlFor: "regPassword",
-								className: "block text-xs font-semibold mb-1",
-								children: "Password"
-							}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-								className: "relative",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
-									id: "regPassword",
-									type: showRegPassword ? "text" : "password",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "grid grid-cols-2 gap-1.5 p-1 rounded-2xl glass-subtle",
+							role: "tablist",
+							"aria-label": "Metode pendaftaran",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+								type: "button",
+								role: "tab",
+								"aria-selected": regMethod === "email",
+								onClick: () => {
+									setRegMethod("email");
+									setWaError(null);
+								},
+								className: `py-1.5 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${regMethod === "email" ? "bg-white/85 dark:bg-slate-800/90 text-slate-900 dark:text-white shadow-sm" : "opacity-70 hover:opacity-100"}`,
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx(Mail, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Email" })]
+							}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+								type: "button",
+								role: "tab",
+								"aria-selected": regMethod === "whatsapp",
+								onClick: () => {
+									setRegMethod("whatsapp");
+									setRegError(null);
+								},
+								className: `py-1.5 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${regMethod === "whatsapp" ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 shadow-sm" : "opacity-70 hover:opacity-100"}`,
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx(MessageCircle, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "WhatsApp" })]
+							})]
+						}), regMethod === "email" ? /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+							onSubmit: handleRegisterSubmit,
+							className: "space-y-3",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+									htmlFor: "regName",
+									className: "block text-xs font-semibold mb-1",
+									children: "Nama Lengkap"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									id: "regName",
+									type: "text",
 									required: true,
-									minLength: 6,
-									value: regPassword,
-									onChange: (e) => setRegPassword(e.target.value),
-									placeholder: "Minimal 6 karakter",
-									className: "w-full pl-4 pr-11 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-								}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-									type: "button",
-									onClick: () => setShowRegPassword((prev) => !prev),
-									"aria-label": showRegPassword ? "Sembunyikan password" : "Lihat password",
-									className: "absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer",
-									children: showRegPassword ? /* @__PURE__ */ import_jsx_runtime.jsx(EyeOff, { className: "w-4 h-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "w-4 h-4" })
-								})]
-							})] }),
-							regError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed",
-								children: regError
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
-								type: "submit",
-								disabled: regBusy,
-								className: "w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer",
-								children: regBusy ? "Mengirim Link Verifikasi..." : "Daftar & Kirim Link Verifikasi"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("p", {
-								className: "text-[10px] text-center opacity-75 leading-relaxed",
-								children: "Tautan verifikasi gratis dikirim langsung ke email Anda melalui Firebase Authentication (cek Inbox atau folder Spam)."
-							})
-						]
+									value: regName,
+									onChange: (e) => setRegName(e.target.value),
+									placeholder: "Budi Santoso",
+									className: "w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+								})] }),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+									htmlFor: "regEmail",
+									className: "block text-xs font-semibold mb-1",
+									children: "Alamat Email Aktif"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									id: "regEmail",
+									type: "email",
+									required: true,
+									value: regEmail,
+									onChange: (e) => setRegEmail(e.target.value),
+									placeholder: "budi@gmail.com",
+									className: "w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+								})] }),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+									htmlFor: "regPassword",
+									className: "block text-xs font-semibold mb-1",
+									children: "Password"
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "relative",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+										id: "regPassword",
+										type: showRegPassword ? "text" : "password",
+										required: true,
+										minLength: 6,
+										value: regPassword,
+										onChange: (e) => setRegPassword(e.target.value),
+										placeholder: "Minimal 6 karakter",
+										className: "w-full pl-4 pr-11 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+										type: "button",
+										onClick: () => setShowRegPassword((prev) => !prev),
+										"aria-label": showRegPassword ? "Sembunyikan password" : "Lihat password",
+										className: "absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer",
+										children: showRegPassword ? /* @__PURE__ */ import_jsx_runtime.jsx(EyeOff, { className: "w-4 h-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "w-4 h-4" })
+									})]
+								})] }),
+								regError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed",
+									children: regError
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "submit",
+									disabled: regBusy,
+									className: "w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer",
+									children: regBusy ? "Mengirim Link Verifikasi..." : "Daftar & Kirim Link Verifikasi"
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "text-[10px] text-center opacity-75 leading-relaxed",
+									children: "Tautan verifikasi gratis dikirim langsung ke email Anda melalui Firebase Authentication (cek Inbox atau folder Spam)."
+								})
+							]
+						}) : /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+							onSubmit: handleWaRegisterSubmit,
+							className: "space-y-3",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+									htmlFor: "waName",
+									className: "block text-xs font-semibold mb-1",
+									children: "Nama Lengkap"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									id: "waName",
+									type: "text",
+									required: true,
+									value: waName,
+									onChange: (e) => setWaName(e.target.value),
+									placeholder: "Budi Santoso",
+									className: "w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+								})] }),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+									htmlFor: "waPhone",
+									className: "block text-xs font-semibold mb-1",
+									children: "Nomor WhatsApp Aktif"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									id: "waPhone",
+									type: "tel",
+									inputMode: "tel",
+									autoComplete: "tel",
+									required: true,
+									value: waPhone,
+									onChange: (e) => setWaPhone(e.target.value),
+									placeholder: "081234567890",
+									className: "w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+								})] }),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+									htmlFor: "waPassword",
+									className: "block text-xs font-semibold mb-1",
+									children: "Password"
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "relative",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+										id: "waPassword",
+										type: showWaPassword ? "text" : "password",
+										required: true,
+										minLength: 6,
+										value: waPassword,
+										onChange: (e) => setWaPassword(e.target.value),
+										placeholder: "Minimal 6 karakter",
+										className: "w-full pl-4 pr-11 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+										type: "button",
+										onClick: () => setShowWaPassword((prev) => !prev),
+										"aria-label": showWaPassword ? "Sembunyikan password" : "Lihat password",
+										className: "absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer",
+										children: showWaPassword ? /* @__PURE__ */ import_jsx_runtime.jsx(EyeOff, { className: "w-4 h-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "w-4 h-4" })
+									})]
+								})] }),
+								waError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed",
+									children: waError
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "submit",
+									disabled: waBusy,
+									className: "w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer",
+									children: waBusy ? "Mengirim OTP WhatsApp..." : "Daftar & Kirim OTP WhatsApp"
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "text-[10px] text-center opacity-75 leading-relaxed",
+									children: "Kode verifikasi 6 digit dikirim langsung ke WhatsApp Anda melalui gateway Fonnte / Meta Cloud API. Sinkronisasi Cloud realtime tetap memerlukan akun Email/Google terverifikasi."
+								})
+							]
+						})]
 					})
 				]
 			})
@@ -57780,6 +58126,150 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 								onClick: () => {
 									setVerifyModalOpen(false);
 									setPendingReg(null);
+									setAuthTab("login");
+								},
+								className: "w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow cursor-pointer",
+								children: "Kembali ke Halaman Login"
+							})
+						]
+					})
+				]
+			})
+		}),
+		waModalOpen && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+			className: "fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center safe-fullscreen-overlay overflow-y-auto",
+			onClick: () => {
+				setWaModalOpen(false);
+				setWaPending(null);
+				setWaOtpInput("");
+				setWaOtpToken("");
+			},
+			children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				role: "dialog",
+				"aria-modal": "true",
+				"aria-label": "Verifikasi WhatsApp OTP",
+				className: "glass-strong w-full max-w-md rounded-3xl p-6 space-y-4 animate-popup-bounce",
+				onClick: (e) => e.stopPropagation(),
+				children: [
+					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center justify-between",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("h3", {
+							className: "font-bold text-base",
+							children: "Verifikasi Nomor WhatsApp"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							className: "text-[11px] opacity-75",
+							children: "Masukkan 6 digit kode OTP dari pesan WhatsApp Anda"
+						})] }), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							"aria-label": "Tutup modal verifikasi WhatsApp",
+							onClick: () => {
+								setWaModalOpen(false);
+								setWaPending(null);
+								setWaOtpInput("");
+								setWaOtpToken("");
+							},
+							className: "p-1.5 rounded-xl glass-subtle cursor-pointer",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx(X$1, { className: "w-4 h-4" })
+						})]
+					}),
+					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "grid grid-cols-3 gap-2 text-center",
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-bold text-emerald-700 dark:text-emerald-300",
+								children: "1. Isi Data ✓"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: `p-2 rounded-xl text-[10px] font-bold border ${waStep === "done" ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300" : "bg-emerald-500/15 border-emerald-500/35 text-emerald-800 dark:text-emerald-200"}`,
+								children: waStep === "done" ? "2. WA ✓" : "2. OTP WA"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: `p-2 rounded-xl text-[10px] font-bold ${waStep === "done" ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300" : "glass-subtle opacity-60"}`,
+								children: waStep === "done" ? "3. Selesai ✓" : "3. Selesai"
+							})
+						]
+					}),
+					waStep === "otp" ? /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+						onSubmit: handleWaVerifyOtp,
+						className: "space-y-3",
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "glass-subtle rounded-2xl p-3.5 text-xs space-y-1.5",
+								children: [
+									/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "font-bold",
+										children: [
+											"Kode OTP dikirim ke WhatsApp:",
+											" ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+												className: "text-emerald-600 dark:text-emerald-400",
+												children: formatWhatsAppDisplay(waPending?.phone || "")
+											})
+										]
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+										className: "text-[11px] opacity-80 leading-relaxed",
+										children: "Periksa pesan masuk dari gateway WhatsApp MyNotify. Kode berlaku selama 10 menit dan bersifat rahasia."
+									}),
+									/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "pt-1 flex justify-end",
+										children: /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+											type: "button",
+											disabled: waResendCooldown > 0 || waVerifyBusy,
+											onClick: handleWaResendOtp,
+											className: "text-[11px] font-bold underline text-emerald-600 dark:text-emerald-400 disabled:opacity-50 cursor-pointer",
+											children: waResendCooldown > 0 ? `Kirim ulang (${waResendCooldown}s)` : "Kirim Ulang OTP WhatsApp"
+										})
+									})
+								]
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+								htmlFor: "waOtpInput",
+								className: "block text-xs font-semibold mb-1.5",
+								children: "Masukkan 6 Digit Kode OTP"
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+								id: "waOtpInput",
+								type: "text",
+								inputMode: "numeric",
+								autoComplete: "one-time-code",
+								maxLength: 6,
+								required: true,
+								value: waOtpInput,
+								onChange: (e) => setWaOtpInput(sanitizeOtpInput(e.target.value)),
+								placeholder: "Contoh: 123456",
+								className: "w-full px-4 py-3 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-center text-lg font-extrabold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-emerald-500"
+							})] }),
+							waModalError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed",
+								children: waModalError
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "submit",
+								disabled: waVerifyBusy,
+								className: "w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow disabled:opacity-60 cursor-pointer",
+								children: waVerifyBusy ? "Memverifikasi OTP..." : "Verifikasi OTP & Buat Akun"
+							})
+						]
+					}) : /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "text-center space-y-3 py-2",
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "w-12 h-12 mx-auto rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl",
+								children: "✓"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "font-bold text-sm",
+								children: "Nomor WhatsApp Terverifikasi!"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+								className: "text-xs opacity-80 leading-relaxed",
+								children: "Akun Anda telah terdaftar dan menunggu persetujuan Main Admin. Setelah disetujui, masuk menggunakan nomor WhatsApp dan password Anda."
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								onClick: () => {
+									setWaModalOpen(false);
+									setWaPending(null);
 									setAuthTab("login");
 								},
 								className: "w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow cursor-pointer",
@@ -85812,17 +86302,6 @@ function WfmScheduleModal({ open, chat, currentUser, schedule, onClose, onSaveSc
 			]
 		})
 	});
-}
-// src/utils/apiBase.ts
-var DEFAULT_NATIVE_API_ORIGIN = "https://mynotifyjgja.vercel.app";
-function resolveApiBaseUrl(params) {
-	const configured = (params?.envBaseUrl ?? (typeof import.meta !== "undefined" ? void 0 : "") ?? "").trim().replace(/\/+$/, "");
-	if (configured) return configured;
-	return params?.isNative ?? (typeof Capacitor !== "undefined" && typeof Capacitor.isNativePlatform === "function" && Capacitor.isNativePlatform()) ? DEFAULT_NATIVE_API_ORIGIN : "";
-}
-function resolveApiUrl(path, params) {
-	const cleanPath = path.startsWith("/") ? path : `/${path}`;
-	return `${resolveApiBaseUrl(params)}${cleanPath}`;
 }
 // src/utils/onDutyParser.ts
 /**

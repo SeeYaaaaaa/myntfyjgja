@@ -13,6 +13,9 @@
     },
     "api/auth-otp.ts": {
       "maxDuration": 15
+    },
+    "api/auth-whatsapp-otp.ts": {
+      "maxDuration": 15
     }
   },
   "rewrites": [

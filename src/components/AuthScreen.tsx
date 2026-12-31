@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Cloud, Eye, EyeOff, Moon, ScanFace, Sun, X } from 'lucide-react';
+import { Cloud, Eye, EyeOff, Mail, MessageCircle, Moon, ScanFace, Sun, X } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { User } from '../types/chat';
 import {
@@ -13,7 +13,14 @@ import {
 import {
   isDuplicateUserEmail,
   makeInitialsAvatar,
+  sanitizeOtpInput,
 } from '../utils/chatLogic';
+import { resolveApiUrl } from '../utils/apiBase';
+import {
+  formatWhatsAppDisplay,
+  isValidWhatsAppNumber,
+  normalizeWhatsAppNumber,
+} from '../utils/whatsappPhone';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ADMIN_BOOTSTRAP_EMAIL = 'agungsamudroo@gmail.com';
@@ -55,13 +62,34 @@ export function AuthScreen({
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
 
-  // Register state
+  // Register method & Email state
+  const [regMethod, setRegMethod] = useState<'email' | 'whatsapp'>('email');
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [regBusy, setRegBusy] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
+
+  // WhatsApp Register & OTP state
+  const [waName, setWaName] = useState('');
+  const [waPhone, setWaPhone] = useState('');
+  const [waPassword, setWaPassword] = useState('');
+  const [showWaPassword, setShowWaPassword] = useState(false);
+  const [waBusy, setWaBusy] = useState(false);
+  const [waError, setWaError] = useState<string | null>(null);
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waStep, setWaStep] = useState<'otp' | 'done'>('otp');
+  const [waPending, setWaPending] = useState<{
+    name: string;
+    phone: string;
+    password: string;
+  } | null>(null);
+  const [waOtpInput, setWaOtpInput] = useState('');
+  const [waOtpToken, setWaOtpToken] = useState('');
+  const [waVerifyBusy, setWaVerifyBusy] = useState(false);
+  const [waResendCooldown, setWaResendCooldown] = useState(0);
+  const [waModalError, setWaModalError] = useState<string | null>(null);
 
   // Real Firebase Email Verification Modal state
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
@@ -145,6 +173,14 @@ export function AuthScreen({
     return () => window.clearInterval(timer);
   }, [resendCooldown]);
 
+  useEffect(() => {
+    if (waResendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setWaResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [waResendCooldown]);
+
   const finalizeVerifiedUser = (uid: string, name: string, email: string) => {
     registerVerifiedUserRecord(uid, name, email);
     onAuthVerified?.();
@@ -205,13 +241,18 @@ export function AuthScreen({
         setFaceIdOpen(false);
       } else if (resetModalOpen) {
         setResetModalOpen(false);
+      } else if (waModalOpen) {
+        setWaModalOpen(false);
+        setWaPending(null);
+        setWaOtpInput('');
+        setWaOtpToken('');
       } else if (verifyModalOpen) {
         setVerifyModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [faceIdOpen, resetModalOpen, verifyModalOpen]);
+  }, [faceIdOpen, resetModalOpen, waModalOpen, verifyModalOpen]);
 
   const registerVerifiedUserRecord = (uid: string, name: string, email: string): User | null => {
     const normalizedEmail = email.trim().toLowerCase();
@@ -242,9 +283,15 @@ export function AuthScreen({
     e.preventDefault();
     const rawKey = loginEmail.trim();
     const key = rawKey.toLowerCase();
-    const found = users.find(
-      (u) => u.email.toLowerCase() === key || u.id.toLowerCase() === key
-    );
+    const looksLikePhone = !EMAIL_PATTERN.test(rawKey) && isValidWhatsAppNumber(rawKey);
+    const normalizedPhone = looksLikePhone ? normalizeWhatsAppNumber(rawKey) : '';
+    const found = users.find((u) => {
+      if (u.email.toLowerCase() === key || u.id.toLowerCase() === key) return true;
+      if (!normalizedPhone) return false;
+      const uPhone = normalizeWhatsAppNumber(u.phone || '');
+      const uEmailPhone = normalizeWhatsAppNumber(u.email || '');
+      return uPhone === normalizedPhone || uEmailPhone === normalizedPhone;
+    });
 
     if (found && found.password && found.password === loginPassword) {
       if (found.status !== 'approved') {
@@ -266,7 +313,7 @@ export function AuthScreen({
     }
 
     if (!EMAIL_PATTERN.test(rawKey)) {
-      onToast('Username/email atau password salah.', 'error');
+      onToast('Username/email/WhatsApp atau password salah.', 'error');
       return;
     }
 
@@ -406,6 +453,188 @@ export function AuthScreen({
       onToast(formatted.message, 'error');
     } finally {
       setVerifyBusy(false);
+    }
+  };
+
+  const requestWhatsAppOtp = async (name: string, phone: string) => {
+    const resp = await fetch(resolveApiUrl('/api/auth-whatsapp-otp'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'send', name, phone }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      sent?: boolean;
+      otpToken?: string;
+      error?: string;
+    };
+    if (!resp.ok || !data.sent || !data.otpToken) {
+      throw new Error(
+        data.error ||
+          'Gagal mengirim kode OTP WhatsApp. Periksa konfigurasi gateway WhatsApp di server.'
+      );
+    }
+    return data.otpToken;
+  };
+
+  const handleWaRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setWaError(null);
+    const name = waName.trim();
+    const phone = normalizeWhatsAppNumber(waPhone);
+
+    if (!name) {
+      const msg = 'Masukkan nama lengkap terlebih dahulu.';
+      setWaError(msg);
+      onToast(msg, 'error');
+      return;
+    }
+    if (!isValidWhatsAppNumber(phone)) {
+      const msg = 'Masukkan nomor WhatsApp aktif yang valid (contoh: 081234567890).';
+      setWaError(msg);
+      onToast(msg, 'error');
+      return;
+    }
+    if (waPassword.length < 6) {
+      const msg = 'Password minimal 6 karakter.';
+      setWaError(msg);
+      onToast(msg, 'error');
+      return;
+    }
+    const duplicate = users.some((u) => {
+      const uPhone = normalizeWhatsAppNumber(u.phone || '');
+      const uEmailPhone = EMAIL_PATTERN.test(u.email) ? '' : normalizeWhatsAppNumber(u.email || '');
+      return u.id === `wa_${phone}` || uPhone === phone || uEmailPhone === phone;
+    });
+    if (duplicate) {
+      const msg = 'Nomor WhatsApp tersebut sudah terdaftar.';
+      setWaError(msg);
+      onToast(msg, 'error');
+      return;
+    }
+
+    setWaBusy(true);
+    try {
+      const token = await requestWhatsAppOtp(name, phone);
+      setWaPending({ name, phone, password: waPassword });
+      setWaOtpToken(token);
+      setWaOtpInput('');
+      setWaModalError(null);
+      setWaStep('otp');
+      setWaResendCooldown(60);
+      setWaModalOpen(true);
+      onToast(
+        `Kode OTP 6 digit telah dikirim ke WhatsApp ${formatWhatsAppDisplay(phone)}.`,
+        'success'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengirim kode OTP WhatsApp.';
+      setWaError(msg);
+      onToast(msg, 'error');
+    } finally {
+      setWaBusy(false);
+    }
+  };
+
+  const handleWaResendOtp = async () => {
+    if (!waPending || waResendCooldown > 0 || waVerifyBusy) return;
+    setWaVerifyBusy(true);
+    setWaModalError(null);
+    try {
+      const token = await requestWhatsAppOtp(waPending.name, waPending.phone);
+      setWaOtpToken(token);
+      setWaOtpInput('');
+      setWaResendCooldown(60);
+      onToast(
+        `Kode OTP baru dikirim ke WhatsApp ${formatWhatsAppDisplay(waPending.phone)}.`,
+        'success'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal mengirim ulang kode OTP WhatsApp.';
+      setWaModalError(msg);
+      onToast(msg, 'error');
+    } finally {
+      setWaVerifyBusy(false);
+    }
+  };
+
+  const handleWaVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!waPending || waVerifyBusy) return;
+    const code = sanitizeOtpInput(waOtpInput);
+    if (code.length !== 6) {
+      const msg = 'Masukkan 6 digit kode OTP dari pesan WhatsApp Anda.';
+      setWaModalError(msg);
+      onToast(msg, 'error');
+      return;
+    }
+
+    setWaVerifyBusy(true);
+    setWaModalError(null);
+    try {
+      const resp = await fetch(resolveApiUrl('/api/auth-whatsapp-otp'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'verify',
+          phone: waPending.phone,
+          code,
+          otpToken: waOtpToken,
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        verified?: boolean;
+        error?: string;
+      };
+      if (!resp.ok || !data.verified) {
+        const msg = data.error || 'Kode OTP tidak cocok atau sudah kedaluwarsa.';
+        setWaModalError(msg);
+        onToast(msg, 'error');
+        return;
+      }
+
+      const duplicate = users.some((u) => {
+        const uPhone = normalizeWhatsAppNumber(u.phone || '');
+        const uEmailPhone = EMAIL_PATTERN.test(u.email) ? '' : normalizeWhatsAppNumber(u.email || '');
+        return u.id === `wa_${waPending.phone}` || uPhone === waPending.phone || uEmailPhone === waPending.phone;
+      });
+      if (!duplicate) {
+        const newUser: User = {
+          id: `wa_${waPending.phone}`,
+          name: waPending.name,
+          email: waPending.phone,
+          phone: `+${waPending.phone}`,
+          password: waPending.password,
+          role: 'Staff',
+          status: 'pending',
+          emailVerified: false,
+          avatar: makeInitialsAvatar(waPending.name, '10b981'),
+          workId: 'LP-NEW',
+          position: 'Staff Baru',
+          dept: 'Lionparcel Jogjakarta',
+        };
+        onRegisterUser(newUser);
+      }
+
+      setWaPending({ ...waPending, password: '' });
+      setWaOtpInput('');
+      setWaOtpToken('');
+      setWaName('');
+      setWaPhone('');
+      setWaPassword('');
+      setWaModalError(null);
+      setWaStep('done');
+      onToast('Nomor WhatsApp berhasil diverifikasi! Akun Anda telah terdaftar.', 'success');
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal memverifikasi kode OTP WhatsApp.';
+      setWaModalError(msg);
+      onToast(msg, 'error');
+    } finally {
+      setWaVerifyBusy(false);
     }
   };
 
@@ -637,7 +866,7 @@ export function AuthScreen({
             <form onSubmit={handleLoginSubmit} className="space-y-3.5">
               <div>
                 <label htmlFor="loginEmail" className="block text-xs font-semibold mb-1">
-                  Username / Email
+                  Username / Email / WhatsApp
                 </label>
                 <input
                   id="loginEmail"
@@ -645,7 +874,7 @@ export function AuthScreen({
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="mainadmin"
+                  placeholder="mainadmin / email / 0812..."
                   className="w-full px-4 py-2.5 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
                 />
               </div>
@@ -706,76 +935,190 @@ export function AuthScreen({
               </p>
             </form>
           ) : (
-            <form onSubmit={handleRegisterSubmit} className="space-y-3">
-              <div>
-                <label htmlFor="regName" className="block text-xs font-semibold mb-1">
-                  Nama Lengkap
-                </label>
-                <input
-                  id="regName"
-                  type="text"
-                  required
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder="Budi Santoso"
-                  className="w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                />
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl glass-subtle" role="tablist" aria-label="Metode pendaftaran">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={regMethod === 'email'}
+                  onClick={() => {
+                    setRegMethod('email');
+                    setWaError(null);
+                  }}
+                  className={`py-1.5 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    regMethod === 'email'
+                      ? 'bg-white/85 dark:bg-slate-800/90 text-slate-900 dark:text-white shadow-sm'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Email</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={regMethod === 'whatsapp'}
+                  onClick={() => {
+                    setRegMethod('whatsapp');
+                    setRegError(null);
+                  }}
+                  className={`py-1.5 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    regMethod === 'whatsapp'
+                      ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 shadow-sm'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp</span>
+                </button>
               </div>
-              <div>
-                <label htmlFor="regEmail" className="block text-xs font-semibold mb-1">
-                  Alamat Email Aktif
-                </label>
-                <input
-                  id="regEmail"
-                  type="email"
-                  required
-                  value={regEmail}
-                  onChange={(e) => setRegEmail(e.target.value)}
-                  placeholder="budi@gmail.com"
-                  className="w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                />
-              </div>
-              <div>
-                <label htmlFor="regPassword" className="block text-xs font-semibold mb-1">
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="regPassword"
-                    type={showRegPassword ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="Minimal 6 karakter"
-                    className="w-full pl-4 pr-11 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                  />
+
+              {regMethod === 'email' ? (
+                <form onSubmit={handleRegisterSubmit} className="space-y-3">
+                  <div>
+                    <label htmlFor="regName" className="block text-xs font-semibold mb-1">
+                      Nama Lengkap
+                    </label>
+                    <input
+                      id="regName"
+                      type="text"
+                      required
+                      value={regName}
+                      onChange={(e) => setRegName(e.target.value)}
+                      placeholder="Budi Santoso"
+                      className="w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="regEmail" className="block text-xs font-semibold mb-1">
+                      Alamat Email Aktif
+                    </label>
+                    <input
+                      id="regEmail"
+                      type="email"
+                      required
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      placeholder="budi@gmail.com"
+                      className="w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="regPassword" className="block text-xs font-semibold mb-1">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="regPassword"
+                        type={showRegPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        placeholder="Minimal 6 karakter"
+                        className="w-full pl-4 pr-11 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowRegPassword((prev) => !prev)}
+                        aria-label={showRegPassword ? 'Sembunyikan password' : 'Lihat password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+                      >
+                        {showRegPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  {regError && (
+                    <div className="rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
+                      {regError}
+                    </div>
+                  )}
                   <button
-                    type="button"
-                    onClick={() => setShowRegPassword((prev) => !prev)}
-                    aria-label={showRegPassword ? 'Sembunyikan password' : 'Lihat password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+                    type="submit"
+                    disabled={regBusy}
+                    className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer"
                   >
-                    {showRegPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {regBusy ? 'Mengirim Link Verifikasi...' : 'Daftar & Kirim Link Verifikasi'}
                   </button>
-                </div>
-              </div>
-              {regError && (
-                <div className="rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
-                  {regError}
-                </div>
+                  <p className="text-[10px] text-center opacity-75 leading-relaxed">
+                    Tautan verifikasi gratis dikirim langsung ke email Anda melalui Firebase Authentication (cek Inbox atau folder Spam).
+                  </p>
+                </form>
+              ) : (
+                <form onSubmit={handleWaRegisterSubmit} className="space-y-3">
+                  <div>
+                    <label htmlFor="waName" className="block text-xs font-semibold mb-1">
+                      Nama Lengkap
+                    </label>
+                    <input
+                      id="waName"
+                      type="text"
+                      required
+                      value={waName}
+                      onChange={(e) => setWaName(e.target.value)}
+                      placeholder="Budi Santoso"
+                      className="w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="waPhone" className="block text-xs font-semibold mb-1">
+                      Nomor WhatsApp Aktif
+                    </label>
+                    <input
+                      id="waPhone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      required
+                      value={waPhone}
+                      onChange={(e) => setWaPhone(e.target.value)}
+                      placeholder="081234567890"
+                      className="w-full px-4 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="waPassword" className="block text-xs font-semibold mb-1">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="waPassword"
+                        type={showWaPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={waPassword}
+                        onChange={(e) => setWaPassword(e.target.value)}
+                        placeholder="Minimal 6 karakter"
+                        className="w-full pl-4 pr-11 py-2 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowWaPassword((prev) => !prev)}
+                        aria-label={showWaPassword ? 'Sembunyikan password' : 'Lihat password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+                      >
+                        {showWaPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  {waError && (
+                    <div className="rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
+                      {waError}
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={waBusy}
+                    className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer"
+                  >
+                    {waBusy ? 'Mengirim OTP WhatsApp...' : 'Daftar & Kirim OTP WhatsApp'}
+                  </button>
+                  <p className="text-[10px] text-center opacity-75 leading-relaxed">
+                    Kode verifikasi 6 digit dikirim langsung ke WhatsApp Anda melalui gateway Fonnte / Meta Cloud API. Sinkronisasi Cloud realtime tetap memerlukan akun Email/Google terverifikasi.
+                  </p>
+                </form>
               )}
-              <button
-                type="submit"
-                disabled={regBusy}
-                className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer"
-              >
-                {regBusy ? 'Mengirim Link Verifikasi...' : 'Daftar & Kirim Link Verifikasi'}
-              </button>
-              <p className="text-[10px] text-center opacity-75 leading-relaxed">
-                Tautan verifikasi gratis dikirim langsung ke email Anda melalui Firebase Authentication (cek Inbox atau folder Spam).
-              </p>
-            </form>
+            </div>
           )}
         </div>
       </div>
@@ -885,6 +1228,152 @@ export function AuthScreen({
                   onClick={() => {
                     setVerifyModalOpen(false);
                     setPendingReg(null);
+                    setAuthTab('login');
+                  }}
+                  className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow cursor-pointer"
+                >
+                  Kembali ke Halaman Login
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Real WhatsApp OTP Verification Modal */}
+      {waModalOpen && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-sm flex items-center justify-center safe-fullscreen-overlay overflow-y-auto"
+          onClick={() => {
+            setWaModalOpen(false);
+            setWaPending(null);
+            setWaOtpInput('');
+            setWaOtpToken('');
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Verifikasi WhatsApp OTP"
+            className="glass-strong w-full max-w-md rounded-3xl p-6 space-y-4 animate-popup-bounce"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">Verifikasi Nomor WhatsApp</h3>
+                <p className="text-[11px] opacity-75">Masukkan 6 digit kode OTP dari pesan WhatsApp Anda</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup modal verifikasi WhatsApp"
+                onClick={() => {
+                  setWaModalOpen(false);
+                  setWaPending(null);
+                  setWaOtpInput('');
+                  setWaOtpToken('');
+                }}
+                className="p-1.5 rounded-xl glass-subtle cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                1. Isi Data ✓
+              </div>
+              <div
+                className={`p-2 rounded-xl text-[10px] font-bold border ${
+                  waStep === 'done'
+                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-800 dark:text-emerald-200'
+                }`}
+              >
+                {waStep === 'done' ? '2. WA ✓' : '2. OTP WA'}
+              </div>
+              <div
+                className={`p-2 rounded-xl text-[10px] font-bold ${
+                  waStep === 'done'
+                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'glass-subtle opacity-60'
+                }`}
+              >
+                {waStep === 'done' ? '3. Selesai ✓' : '3. Selesai'}
+              </div>
+            </div>
+
+            {waStep === 'otp' ? (
+              <form onSubmit={handleWaVerifyOtp} className="space-y-3">
+                <div className="glass-subtle rounded-2xl p-3.5 text-xs space-y-1.5">
+                  <div className="font-bold">
+                    Kode OTP dikirim ke WhatsApp:{' '}
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      {formatWhatsAppDisplay(waPending?.phone || '')}
+                    </span>
+                  </div>
+                  <p className="text-[11px] opacity-80 leading-relaxed">
+                    Periksa pesan masuk dari gateway WhatsApp MyNotify. Kode berlaku selama 10 menit dan bersifat rahasia.
+                  </p>
+                  <div className="pt-1 flex justify-end">
+                    <button
+                      type="button"
+                      disabled={waResendCooldown > 0 || waVerifyBusy}
+                      onClick={handleWaResendOtp}
+                      className="text-[11px] font-bold underline text-emerald-600 dark:text-emerald-400 disabled:opacity-50 cursor-pointer"
+                    >
+                      {waResendCooldown > 0
+                        ? `Kirim ulang (${waResendCooldown}s)`
+                        : 'Kirim Ulang OTP WhatsApp'}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="waOtpInput" className="block text-xs font-semibold mb-1.5">
+                    Masukkan 6 Digit Kode OTP
+                  </label>
+                  <input
+                    id="waOtpInput"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    required
+                    value={waOtpInput}
+                    onChange={(e) => setWaOtpInput(sanitizeOtpInput(e.target.value))}
+                    placeholder="Contoh: 123456"
+                    className="w-full px-4 py-3 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/60 dark:border-white/15 text-center text-lg font-extrabold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                {waModalError && (
+                  <div className="rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
+                    {waModalError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={waVerifyBusy}
+                  className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow disabled:opacity-60 cursor-pointer"
+                >
+                  {waVerifyBusy ? 'Memverifikasi OTP...' : 'Verifikasi OTP & Buat Akun'}
+                </button>
+              </form>
+            ) : (
+              <div className="text-center space-y-3 py-2">
+                <div className="w-12 h-12 mx-auto rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl">
+                  ✓
+                </div>
+                <div className="font-bold text-sm">Nomor WhatsApp Terverifikasi!</div>
+                <p className="text-xs opacity-80 leading-relaxed">
+                  Akun Anda telah terdaftar dan menunggu persetujuan Main Admin. Setelah disetujui, masuk menggunakan nomor WhatsApp dan password Anda.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWaModalOpen(false);
+                    setWaPending(null);
                     setAuthTab('login');
                   }}
                   className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow cursor-pointer"

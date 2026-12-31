@@ -36,6 +36,11 @@ export default function handler(req: VercelRequest, res: VercelResponse): void {
     ok: true,
     service: 'MyNotify API',
     otpConfigured: Boolean((process.env.RESEND_API_KEY || '').trim()),
+    whatsappOtpConfigured: Boolean(
+      (process.env.FONNTE_TOKEN || '').trim() ||
+        ((process.env.WHATSAPP_ACCESS_TOKEN || '').trim() &&
+          (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim())
+    ),
     timestamp: new Date().toISOString(),
   });
 }
