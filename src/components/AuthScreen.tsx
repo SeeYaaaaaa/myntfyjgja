@@ -13,13 +13,10 @@ import {
 import {
   isDuplicateUserEmail,
   makeInitialsAvatar,
-  sanitizeOtpInput,
 } from '../utils/chatLogic';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ADMIN_BOOTSTRAP_EMAIL = 'agungsamudroo@gmail.com';
-const getApiBaseUrl = () =>
-  (import.meta.env?.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 
 interface AuthScreenProps {
   users: User[];
@@ -66,18 +63,14 @@ export function AuthScreen({
   const [regBusy, setRegBusy] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
 
-  // Real Email Verification Modal state (supports 6-digit OTP via Resend OR Firebase link)
+  // Real Firebase Email Verification Modal state
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
-  const [verifyMode, setVerifyMode] = useState<'otp' | 'link'>('otp');
   const [verifyStep, setVerifyStep] = useState<'verify' | 'done'>('verify');
   const [pendingReg, setPendingReg] = useState<{
     uid?: string;
     name: string;
     email: string;
-    password?: string;
   } | null>(null);
-  const [otpToken, setOtpToken] = useState('');
-  const [otpInput, setOtpInput] = useState('');
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [verifyModalError, setVerifyModalError] = useState<string | null>(null);
@@ -245,7 +238,7 @@ export function AuthScreen({
       return;
     }
     if (!EMAIL_PATTERN.test(email)) {
-      const msg = 'Gunakan alamat email aktif (contoh: nama@gmail.com) agar kode OTP dapat dikirim.';
+      const msg = 'Gunakan alamat email aktif (contoh: nama@gmail.com) agar tautan verifikasi dapat dikirim.';
       setRegError(msg);
       onToast(msg, 'error');
       return;
@@ -265,63 +258,14 @@ export function AuthScreen({
 
     setRegBusy(true);
     try {
-      // 1) Try real 6-digit email OTP via backend /api/auth-otp (Resend)
-      let otpAttemptResult: 'sent' | 'not_configured' | 'failed' = 'not_configured';
-      try {
-        const res = await fetch(`${getApiBaseUrl()}/api/auth-otp`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'send', email, name }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          sent?: boolean;
-          otpToken?: string;
-          code?: string;
-          error?: string;
-        };
-
-        if (res.ok && data.sent && data.otpToken) {
-          setPendingReg({ name, email, password: regPassword });
-          setOtpToken(data.otpToken);
-          setOtpInput('');
-          setVerifyMode('otp');
-          setVerifyModalError(null);
-          setVerifyStep('verify');
-          setResendCooldown(60);
-          setVerifyModalOpen(true);
-          onToast(`Kode OTP 6 digit telah dikirim ke ${email}. Cek Inbox atau folder Spam.`, 'success');
-          otpAttemptResult = 'sent';
-        } else if (res.status === 503 && data.code === 'EMAIL_PROVIDER_NOT_CONFIGURED') {
-          otpAttemptResult = 'not_configured';
-        } else if (res.status === 404 || res.status === 405) {
-          otpAttemptResult = 'not_configured';
-        } else {
-          otpAttemptResult = 'failed';
-          const msg = data.error || 'Gagal mengirim kode OTP ke email.';
-          setRegError(msg);
-          onToast(msg, 'error');
-        }
-      } catch {
-        // Backend unreachable (e.g. offline native build) -> fall back to Firebase link
-        otpAttemptResult = 'not_configured';
-      }
-
-      if (otpAttemptResult === 'sent' || otpAttemptResult === 'failed') {
-        return;
-      }
-
-      // 2) Fallback: real Firebase Authentication verification link
       const fbUser = await registerWithEmail(name, email, regPassword);
       setPendingReg({ uid: fbUser.uid, name, email });
-      setOtpToken('');
-      setOtpInput('');
-      setVerifyMode('link');
       setVerifyModalError(null);
       setVerifyStep('verify');
       setResendCooldown(60);
       setVerifyModalOpen(true);
       onToast(
-        `Email verifikasi Firebase dikirim ke ${email}. (Untuk kode OTP 6 digit, tambahkan RESEND_API_KEY di server.)`,
+        `Tautan verifikasi Firebase telah dikirim ke ${email}. Cek Inbox atau folder Spam.`,
         'success'
       );
     } catch (err) {
@@ -338,34 +282,6 @@ export function AuthScreen({
     setVerifyBusy(true);
     setVerifyModalError(null);
     try {
-      if (verifyMode === 'otp') {
-        const res = await fetch(`${getApiBaseUrl()}/api/auth-otp`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'send',
-            email: pendingReg.email,
-            name: pendingReg.name,
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          sent?: boolean;
-          otpToken?: string;
-          error?: string;
-        };
-        if (!res.ok || !data.sent || !data.otpToken) {
-          const msg = data.error || 'Gagal mengirim ulang kode OTP.';
-          setVerifyModalError(msg);
-          onToast(msg, 'error');
-          return;
-        }
-        setOtpToken(data.otpToken);
-        setOtpInput('');
-        setResendCooldown(60);
-        onToast(`Kode OTP baru dikirim ke ${pendingReg.email}.`, 'success');
-        return;
-      }
-
       await resendVerificationEmail();
       setResendCooldown(60);
       onToast(`Tautan verifikasi baru dikirim ke ${pendingReg.email}.`, 'success');
@@ -373,72 +289,6 @@ export function AuthScreen({
       const formatted = formatCloudAuthError(err);
       setVerifyModalError(formatted.message);
       onToast(formatted.message, 'error');
-    } finally {
-      setVerifyBusy(false);
-    }
-  };
-
-  const handleVerifyOtpCode = async () => {
-    if (!pendingReg || verifyBusy) return;
-    const code = otpInput.trim();
-    if (code.length !== 6) {
-      const msg = 'Masukkan 6 digit kode OTP yang diterima di email Anda.';
-      setVerifyModalError(msg);
-      onToast(msg, 'error');
-      return;
-    }
-
-    setVerifyBusy(true);
-    setVerifyModalError(null);
-    try {
-      const res = await fetch(`${getApiBaseUrl()}/api/auth-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'verify',
-          email: pendingReg.email,
-          code,
-          otpToken,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        verified?: boolean;
-        error?: string;
-      };
-      if (!res.ok || !data.verified) {
-        const msg = data.error || 'Kode OTP tidak cocok atau sudah kedaluwarsa.';
-        setVerifyModalError(msg);
-        onToast(msg, 'error');
-        return;
-      }
-
-      const normalizedEmail = pendingReg.email.trim().toLowerCase();
-      const isBootstrapAdmin = normalizedEmail === ADMIN_BOOTSTRAP_EMAIL;
-      const newUser: User = {
-        id: `u_${Date.now()}`,
-        name: pendingReg.name,
-        email: normalizedEmail,
-        password: pendingReg.password || '',
-        role: isBootstrapAdmin ? 'Main Admin' : 'Staff',
-        status: isBootstrapAdmin ? 'approved' : 'pending',
-        emailVerified: true,
-        avatar: makeInitialsAvatar(pendingReg.name, isBootstrapAdmin ? 'ef4444' : '6366f1'),
-        workId: isBootstrapAdmin ? 'LP-ADMIN' : 'LP-NEW',
-        position: isBootstrapAdmin ? 'Main Admin' : 'Staff Baru',
-        dept: 'Lionparcel Jogjakarta',
-      };
-      onRegisterUser(newUser);
-      setOtpToken('');
-      setOtpInput('');
-      setRegName('');
-      setRegEmail('');
-      setRegPassword('');
-      setVerifyStep('done');
-      onToast('Kode OTP valid! Akun berhasil didaftarkan.', 'success');
-    } catch {
-      const msg = 'Gagal memverifikasi kode OTP. Periksa koneksi internet Anda.';
-      setVerifyModalError(msg);
-      onToast(msg, 'error');
     } finally {
       setVerifyBusy(false);
     }
@@ -808,10 +658,10 @@ export function AuthScreen({
                 disabled={regBusy}
                 className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer"
               >
-                {regBusy ? 'Mengirim Verifikasi...' : 'Daftar & Kirim OTP / Verifikasi'}
+                {regBusy ? 'Mengirim Link Verifikasi...' : 'Daftar & Kirim Link Verifikasi'}
               </button>
               <p className="text-[10px] text-center opacity-75 leading-relaxed">
-                Kode OTP 6 digit dikirim ke email via server email (jika <b>RESEND_API_KEY</b> aktif), atau tautan verifikasi via Firebase Authentication.
+                Tautan verifikasi gratis dikirim langsung ke email Anda melalui Firebase Authentication (cek Inbox atau folder Spam).
               </p>
             </form>
           )}
@@ -874,19 +724,11 @@ export function AuthScreen({
               <div className="space-y-3">
                 <div className="glass-subtle rounded-2xl p-3.5 text-xs space-y-1.5">
                   <div className="font-bold">
-                    {verifyMode === 'otp' ? 'Kode OTP dikirim ke:' : 'Tautan verifikasi dikirim ke:'}{' '}
+                    Tautan verifikasi dikirim ke:{' '}
                     <span className="text-red-600 dark:text-red-400 break-all">{pendingReg?.email}</span>
                   </div>
                   <p className="text-[11px] opacity-80 leading-relaxed">
-                    {verifyMode === 'otp' ? (
-                      <>
-                        Masukkan <b>6 digit kode OTP</b> yang dikirim ke kotak masuk email Anda (cek juga folder <b>Spam / Promosi</b>). Kode berlaku 10 menit.
-                      </>
-                    ) : (
-                      <>
-                        Firebase mengirim <b>tautan verifikasi</b> langsung ke kotak masuk Anda. Buka email tersebut, cek folder <b>Spam / Promosi</b> jika belum terlihat, lalu klik tautan verifikasi.
-                      </>
-                    )}
+                    Firebase mengirim <b>tautan verifikasi gratis</b> langsung ke kotak masuk email Anda. Buka email tersebut (cek juga folder <b>Spam / Promosi</b>), lalu klik tautan verifikasi.
                   </p>
                   <div className="pt-1 flex justify-end">
                     <button
@@ -897,30 +739,10 @@ export function AuthScreen({
                     >
                       {resendCooldown > 0
                         ? `Kirim ulang (${resendCooldown}s)`
-                        : verifyMode === 'otp'
-                          ? 'Kirim Ulang Kode OTP'
-                          : 'Kirim Ulang Email Verifikasi'}
+                        : 'Kirim Ulang Email Verifikasi'}
                     </button>
                   </div>
                 </div>
-                {verifyMode === 'otp' && (
-                  <div>
-                    <label htmlFor="otpVerifyInput" className="block text-[11px] font-semibold mb-1">
-                      Masukkan 6 Digit Kode OTP
-                    </label>
-                    <input
-                      id="otpVerifyInput"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      value={otpInput}
-                      onChange={(e) => setOtpInput(sanitizeOtpInput(e.target.value))}
-                      placeholder="123456"
-                      className="w-full px-4 py-2.5 text-center tracking-[0.35em] font-extrabold rounded-2xl bg-white/75 dark:bg-slate-900/65 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                    />
-                  </div>
-                )}
                 {verifyModalError && (
                   <div className="rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
                     {verifyModalError}
@@ -929,14 +751,10 @@ export function AuthScreen({
                 <button
                   type="button"
                   disabled={verifyBusy}
-                  onClick={verifyMode === 'otp' ? handleVerifyOtpCode : handleCheckVerification}
+                  onClick={handleCheckVerification}
                   className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow disabled:opacity-60 cursor-pointer"
                 >
-                  {verifyBusy
-                    ? 'Memeriksa...'
-                    : verifyMode === 'otp'
-                      ? 'Verifikasi OTP & Buat Akun'
-                      : 'Saya Sudah Klik Tautan — Cek Status'}
+                  {verifyBusy ? 'Memeriksa...' : 'Saya Sudah Klik Tautan — Cek Status'}
                 </button>
               </div>
             ) : (

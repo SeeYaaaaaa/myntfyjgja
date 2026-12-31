@@ -670,7 +670,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 };
 var __vitePreloadThunk = (factory, deps, importerUrl) => __vitePreload(factory, deps, importerUrl).then((thunk) => thunk?.());
 // node_modules/@capacitor/splash-screen/dist/esm/index.js
-var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-p9QbF_-c.js").then((m) => () => new m.SplashScreenWeb()), []) });
+var SplashScreen = registerPlugin("SplashScreen", { web: () => __vitePreloadThunk(() => import("./web-JR1l8QSP.js").then((m) => () => new m.SplashScreenWeb()), []) });
 // node_modules/@capacitor/status-bar/dist/esm/definitions.js
 var Style;
 (function(Style) {
@@ -52755,9 +52755,6 @@ function extractHistoryItems(chat) {
 	});
 	return items.reverse();
 }
-function sanitizeOtpInput(raw) {
-	return raw.replace(/\D/g, "").slice(0, 6);
-}
 function isDuplicateUserEmail(users, email, excludeUserId) {
 	const normalized = email.trim().toLowerCase();
 	return users.some((u) => u.id !== excludeUserId && (u.email.toLowerCase() === normalized || u.id.toLowerCase() === normalized));
@@ -52841,7 +52838,6 @@ function makeInitialsAvatar(name, colorHex = "ef4444") {
 // src/components/AuthScreen.tsx
 var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 var ADMIN_BOOTSTRAP_EMAIL$1 = "agungsamudroo@gmail.com";
-var getApiBaseUrl = () => "".trim().replace(/\/+$/, "");
 function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cloudError = null, onToggleTheme, onConnectCloud, onLoginSuccess, onRegisterUser, onResetPassword, onAuthVerified, onToast }) {
 	const [authTab, setAuthTab] = import_react.useState("login");
 	const [loginEmail, setLoginEmail] = import_react.useState("");
@@ -52855,11 +52851,8 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 	const [regBusy, setRegBusy] = import_react.useState(false);
 	const [regError, setRegError] = import_react.useState(null);
 	const [verifyModalOpen, setVerifyModalOpen] = import_react.useState(false);
-	const [verifyMode, setVerifyMode] = import_react.useState("otp");
 	const [verifyStep, setVerifyStep] = import_react.useState("verify");
 	const [pendingReg, setPendingReg] = import_react.useState(null);
-	const [otpToken, setOtpToken] = import_react.useState("");
-	const [otpInput, setOtpInput] = import_react.useState("");
 	const [verifyBusy, setVerifyBusy] = import_react.useState(false);
 	const [resendCooldown, setResendCooldown] = import_react.useState(0);
 	const [verifyModalError, setVerifyModalError] = import_react.useState(null);
@@ -52998,7 +52991,7 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 			return;
 		}
 		if (!EMAIL_PATTERN.test(email)) {
-			const msg = "Gunakan alamat email aktif (contoh: nama@gmail.com) agar kode OTP dapat dikirim.";
+			const msg = "Gunakan alamat email aktif (contoh: nama@gmail.com) agar tautan verifikasi dapat dikirim.";
 			setRegError(msg);
 			onToast(msg, "error");
 			return;
@@ -53017,59 +53010,17 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 		}
 		setRegBusy(true);
 		try {
-			let otpAttemptResult = "not_configured";
-			try {
-				const res = await fetch(`${getApiBaseUrl()}/api/auth-otp`, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						action: "send",
-						email,
-						name
-					})
-				});
-				const data = await res.json().catch(() => ({}));
-				if (res.ok && data.sent && data.otpToken) {
-					setPendingReg({
-						name,
-						email,
-						password: regPassword
-					});
-					setOtpToken(data.otpToken);
-					setOtpInput("");
-					setVerifyMode("otp");
-					setVerifyModalError(null);
-					setVerifyStep("verify");
-					setResendCooldown(60);
-					setVerifyModalOpen(true);
-					onToast(`Kode OTP 6 digit telah dikirim ke ${email}. Cek Inbox atau folder Spam.`, "success");
-					otpAttemptResult = "sent";
-				} else if (res.status === 503 && data.code === "EMAIL_PROVIDER_NOT_CONFIGURED") otpAttemptResult = "not_configured";
-				else if (res.status === 404 || res.status === 405) otpAttemptResult = "not_configured";
-				else {
-					otpAttemptResult = "failed";
-					const msg = data.error || "Gagal mengirim kode OTP ke email.";
-					setRegError(msg);
-					onToast(msg, "error");
-				}
-			} catch {
-				otpAttemptResult = "not_configured";
-			}
-			if (otpAttemptResult === "sent" || otpAttemptResult === "failed") return;
 			const fbUser = await registerWithEmail(name, email, regPassword);
 			setPendingReg({
 				uid: fbUser.uid,
 				name,
 				email
 			});
-			setOtpToken("");
-			setOtpInput("");
-			setVerifyMode("link");
 			setVerifyModalError(null);
 			setVerifyStep("verify");
 			setResendCooldown(60);
 			setVerifyModalOpen(true);
-			onToast(`Email verifikasi Firebase dikirim ke ${email}. (Untuk kode OTP 6 digit, tambahkan RESEND_API_KEY di server.)`, "success");
+			onToast(`Tautan verifikasi Firebase telah dikirim ke ${email}. Cek Inbox atau folder Spam.`, "success");
 		} catch (err) {
 			const formatted = formatCloudAuthError(err);
 			setRegError(formatted.message);
@@ -53083,29 +53034,6 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 		setVerifyBusy(true);
 		setVerifyModalError(null);
 		try {
-			if (verifyMode === "otp") {
-				const res = await fetch(`${getApiBaseUrl()}/api/auth-otp`, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						action: "send",
-						email: pendingReg.email,
-						name: pendingReg.name
-					})
-				});
-				const data = await res.json().catch(() => ({}));
-				if (!res.ok || !data.sent || !data.otpToken) {
-					const msg = data.error || "Gagal mengirim ulang kode OTP.";
-					setVerifyModalError(msg);
-					onToast(msg, "error");
-					return;
-				}
-				setOtpToken(data.otpToken);
-				setOtpInput("");
-				setResendCooldown(60);
-				onToast(`Kode OTP baru dikirim ke ${pendingReg.email}.`, "success");
-				return;
-			}
 			await resendVerificationEmail();
 			setResendCooldown(60);
 			onToast(`Tautan verifikasi baru dikirim ke ${pendingReg.email}.`, "success");
@@ -53113,65 +53041,6 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 			const formatted = formatCloudAuthError(err);
 			setVerifyModalError(formatted.message);
 			onToast(formatted.message, "error");
-		} finally {
-			setVerifyBusy(false);
-		}
-	};
-	const handleVerifyOtpCode = async () => {
-		if (!pendingReg || verifyBusy) return;
-		const code = otpInput.trim();
-		if (code.length !== 6) {
-			const msg = "Masukkan 6 digit kode OTP yang diterima di email Anda.";
-			setVerifyModalError(msg);
-			onToast(msg, "error");
-			return;
-		}
-		setVerifyBusy(true);
-		setVerifyModalError(null);
-		try {
-			const res = await fetch(`${getApiBaseUrl()}/api/auth-otp`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					action: "verify",
-					email: pendingReg.email,
-					code,
-					otpToken
-				})
-			});
-			const data = await res.json().catch(() => ({}));
-			if (!res.ok || !data.verified) {
-				const msg = data.error || "Kode OTP tidak cocok atau sudah kedaluwarsa.";
-				setVerifyModalError(msg);
-				onToast(msg, "error");
-				return;
-			}
-			const normalizedEmail = pendingReg.email.trim().toLowerCase();
-			const isBootstrapAdmin = normalizedEmail === ADMIN_BOOTSTRAP_EMAIL$1;
-			onRegisterUser({
-				id: `u_${Date.now()}`,
-				name: pendingReg.name,
-				email: normalizedEmail,
-				password: pendingReg.password || "",
-				role: isBootstrapAdmin ? "Main Admin" : "Staff",
-				status: isBootstrapAdmin ? "approved" : "pending",
-				emailVerified: true,
-				avatar: makeInitialsAvatar(pendingReg.name, isBootstrapAdmin ? "ef4444" : "6366f1"),
-				workId: isBootstrapAdmin ? "LP-ADMIN" : "LP-NEW",
-				position: isBootstrapAdmin ? "Main Admin" : "Staff Baru",
-				dept: "Lionparcel Jogjakarta"
-			});
-			setOtpToken("");
-			setOtpInput("");
-			setRegName("");
-			setRegEmail("");
-			setRegPassword("");
-			setVerifyStep("done");
-			onToast("Kode OTP valid! Akun berhasil didaftarkan.", "success");
-		} catch {
-			const msg = "Gagal memverifikasi kode OTP. Periksa koneksi internet Anda.";
-			setVerifyModalError(msg);
-			onToast(msg, "error");
 		} finally {
 			setVerifyBusy(false);
 		}
@@ -53470,15 +53339,11 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 								type: "submit",
 								disabled: regBusy,
 								className: "w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm shadow-lg transition disabled:opacity-60 cursor-pointer",
-								children: regBusy ? "Mengirim Verifikasi..." : "Daftar & Kirim OTP / Verifikasi"
+								children: regBusy ? "Mengirim Link Verifikasi..." : "Daftar & Kirim Link Verifikasi"
 							}),
-							/* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+							/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 								className: "text-[10px] text-center opacity-75 leading-relaxed",
-								children: [
-									"Kode OTP 6 digit dikirim ke email via server email (jika ",
-									/* @__PURE__ */ import_jsx_runtime.jsx("b", { children: "RESEND_API_KEY" }),
-									" aktif), atau tautan verifikasi via Firebase Authentication."
-								]
+								children: "Tautan verifikasi gratis dikirim langsung ke email Anda melalui Firebase Authentication (cek Inbox atau folder Spam)."
 							})
 						]
 					})
@@ -53537,7 +53402,7 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 									/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 										className: "font-bold",
 										children: [
-											verifyMode === "otp" ? "Kode OTP dikirim ke:" : "Tautan verifikasi dikirim ke:",
+											"Tautan verifikasi dikirim ke:",
 											" ",
 											/* @__PURE__ */ import_jsx_runtime.jsx("span", {
 												className: "text-red-600 dark:text-red-400 break-all",
@@ -53545,21 +53410,15 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 											})
 										]
 									}),
-									/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									/* @__PURE__ */ import_jsx_runtime.jsxs("p", {
 										className: "text-[11px] opacity-80 leading-relaxed",
-										children: verifyMode === "otp" ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-											"Masukkan ",
-											/* @__PURE__ */ import_jsx_runtime.jsx("b", { children: "6 digit kode OTP" }),
-											" yang dikirim ke kotak masuk email Anda (cek juga folder ",
-											/* @__PURE__ */ import_jsx_runtime.jsx("b", { children: "Spam / Promosi" }),
-											"). Kode berlaku 10 menit."
-										] }) : /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+										children: [
 											"Firebase mengirim ",
-											/* @__PURE__ */ import_jsx_runtime.jsx("b", { children: "tautan verifikasi" }),
-											" langsung ke kotak masuk Anda. Buka email tersebut, cek folder ",
+											/* @__PURE__ */ import_jsx_runtime.jsx("b", { children: "tautan verifikasi gratis" }),
+											" langsung ke kotak masuk email Anda. Buka email tersebut (cek juga folder ",
 											/* @__PURE__ */ import_jsx_runtime.jsx("b", { children: "Spam / Promosi" }),
-											" jika belum terlihat, lalu klik tautan verifikasi."
-										] })
+											"), lalu klik tautan verifikasi."
+										]
 									}),
 									/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 										className: "pt-1 flex justify-end",
@@ -53568,26 +53427,11 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 											disabled: resendCooldown > 0 || verifyBusy,
 											onClick: handleResendVerification,
 											className: "text-[11px] font-bold underline text-sky-600 dark:text-sky-400 disabled:opacity-50 cursor-pointer",
-											children: resendCooldown > 0 ? `Kirim ulang (${resendCooldown}s)` : verifyMode === "otp" ? "Kirim Ulang Kode OTP" : "Kirim Ulang Email Verifikasi"
+											children: resendCooldown > 0 ? `Kirim ulang (${resendCooldown}s)` : "Kirim Ulang Email Verifikasi"
 										})
 									})
 								]
 							}),
-							verifyMode === "otp" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
-								htmlFor: "otpVerifyInput",
-								className: "block text-[11px] font-semibold mb-1",
-								children: "Masukkan 6 Digit Kode OTP"
-							}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
-								id: "otpVerifyInput",
-								type: "text",
-								inputMode: "numeric",
-								autoComplete: "one-time-code",
-								maxLength: 6,
-								value: otpInput,
-								onChange: (e) => setOtpInput(sanitizeOtpInput(e.target.value)),
-								placeholder: "123456",
-								className: "w-full px-4 py-2.5 text-center tracking-[0.35em] font-extrabold rounded-2xl bg-white/75 dark:bg-slate-900/65 border border-white/60 dark:border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-							})] }),
 							verifyModalError && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 								className: "rounded-2xl bg-amber-500/15 border border-amber-500/40 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 leading-relaxed",
 								children: verifyModalError
@@ -53595,9 +53439,9 @@ function AuthScreen({ users, isDark, cloudConnected, cloudConnecting = false, cl
 							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "button",
 								disabled: verifyBusy,
-								onClick: verifyMode === "otp" ? handleVerifyOtpCode : handleCheckVerification,
+								onClick: handleCheckVerification,
 								className: "w-full py-2.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-bold text-sm shadow disabled:opacity-60 cursor-pointer",
-								children: verifyBusy ? "Memeriksa..." : verifyMode === "otp" ? "Verifikasi OTP & Buat Akun" : "Saya Sudah Klik Tautan — Cek Status"
+								children: verifyBusy ? "Memeriksa..." : "Saya Sudah Klik Tautan — Cek Status"
 							})
 						]
 					}) : /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
