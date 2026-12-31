@@ -182,16 +182,21 @@ async function createServer() {
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
+    const fonnteConfigured = Boolean((process.env.FONNTE_TOKEN || '').trim());
+    const metaConfigured = Boolean(
+      (process.env.WHATSAPP_ACCESS_TOKEN || '').trim() &&
+        (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim()
+    );
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       service: 'MyNotify API',
       otpConfigured: Boolean((process.env.RESEND_API_KEY || '').trim()),
-      whatsappOtpConfigured: Boolean(
-        (process.env.FONNTE_TOKEN || '').trim() ||
-          ((process.env.WHATSAPP_ACCESS_TOKEN || '').trim() &&
-            (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim())
-      ),
+      whatsappOtpConfigured: fonnteConfigured || metaConfigured,
+      whatsappProviders: {
+        fonnte: fonnteConfigured,
+        meta: metaConfigured,
+      },
       timestamp: new Date().toISOString(),
     });
   });
@@ -438,13 +443,13 @@ async function createServer() {
         secret: signingSecret,
       });
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10_000);
-      try {
-        let sendOk = false;
-        let sendError = '';
+      const attemptErrors: string[] = [];
+      let deliveredProvider: 'fonnte' | 'meta' | null = null;
 
-        if (hasFonnte) {
+      if (hasFonnte) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8_000);
+        try {
           const response = await fetch('https://api.fonnte.com/send', {
             method: 'POST',
             signal: controller.signal,
@@ -464,14 +469,29 @@ async function createServer() {
             detail?: string;
           };
           if (response.ok && data.status !== false) {
-            sendOk = true;
+            deliveredProvider = 'fonnte';
           } else {
-            sendError =
-              data.reason ||
-              data.detail ||
-              `Gateway Fonnte menolak pengiriman (status ${response.status}).`;
+            attemptErrors.push(
+              `Fonnte: ${data.reason || data.detail || `status ${response.status}`}`
+            );
           }
-        } else {
+        } catch (err) {
+          const msg =
+            err instanceof Error && err.name === 'AbortError'
+              ? 'waktu habis (8 detik)'
+              : err instanceof Error
+                ? err.message
+                : 'gagal terhubung';
+          attemptErrors.push(`Fonnte: ${msg}`);
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+
+      if (!deliveredProvider && hasMeta) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8_000);
+        try {
           const payload = metaTemplate
             ? {
                 messaging_product: 'whatsapp',
@@ -510,42 +530,43 @@ async function createServer() {
             error?: { message?: string };
           };
           if (response.ok) {
-            sendOk = true;
+            deliveredProvider = 'meta';
           } else {
-            sendError =
-              data.error?.message ||
-              `Meta WhatsApp Cloud API menolak pengiriman (status ${response.status}).`;
+            attemptErrors.push(
+              `Meta: ${data.error?.message || `status ${response.status}`}`
+            );
           }
+        } catch (err) {
+          const msg =
+            err instanceof Error && err.name === 'AbortError'
+              ? 'waktu habis (8 detik)'
+              : err instanceof Error
+                ? err.message
+                : 'gagal terhubung';
+          attemptErrors.push(`Meta: ${msg}`);
+        } finally {
+          clearTimeout(timeout);
         }
+      }
 
-        if (!sendOk) {
-          res.status(502).json({
-            code: 'WHATSAPP_SEND_FAILED',
-            error: sendError || 'Gagal mengirim kode OTP ke WhatsApp.',
-          });
-          return;
-        }
-
-        res.status(200).json({
-          sent: true,
-          phone,
-          otpToken: token,
-          expiresAt,
-        });
-      } catch (err) {
-        const msg =
-          err instanceof Error && err.name === 'AbortError'
-            ? 'Waktu pengiriman kode OTP WhatsApp habis (10 detik). Coba lagi.'
-            : err instanceof Error
-              ? err.message
-              : 'Gagal menghubungi gateway WhatsApp.';
+      if (!deliveredProvider) {
         res.status(502).json({
           code: 'WHATSAPP_SEND_FAILED',
-          error: msg,
+          error:
+            attemptErrors.length > 0
+              ? `Gagal mengirim OTP WhatsApp (${attemptErrors.join(' | ')}).`
+              : 'Gagal mengirim kode OTP ke WhatsApp.',
         });
-      } finally {
-        clearTimeout(timeout);
+        return;
       }
+
+      res.status(200).json({
+        sent: true,
+        phone,
+        provider: deliveredProvider,
+        otpToken: token,
+        expiresAt,
+      });
       return;
     }
 

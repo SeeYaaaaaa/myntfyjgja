@@ -32,15 +32,21 @@ export default function handler(req: VercelRequest, res: VercelResponse): void {
     return;
   }
 
+  const fonnteConfigured = Boolean((process.env.FONNTE_TOKEN || '').trim());
+  const metaConfigured = Boolean(
+    (process.env.WHATSAPP_ACCESS_TOKEN || '').trim() &&
+      (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim()
+  );
+
   sendJson(res, 200, {
     ok: true,
     service: 'MyNotify API',
     otpConfigured: Boolean((process.env.RESEND_API_KEY || '').trim()),
-    whatsappOtpConfigured: Boolean(
-      (process.env.FONNTE_TOKEN || '').trim() ||
-        ((process.env.WHATSAPP_ACCESS_TOKEN || '').trim() &&
-          (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim())
-    ),
+    whatsappOtpConfigured: fonnteConfigured || metaConfigured,
+    whatsappProviders: {
+      fonnte: fonnteConfigured,
+      meta: metaConfigured,
+    },
     timestamp: new Date().toISOString(),
   });
 }

@@ -221,49 +221,86 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       secret: signingSecret,
     });
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10_000);
-    try {
-      const result = hasFonnte
-        ? await sendViaFonnte({ token: fonnteToken, phone, message, signal: controller.signal })
-        : await sendViaMetaCloud({
-            accessToken: metaToken,
-            phoneNumberId: metaPhoneId,
-            templateName: metaTemplate || undefined,
-            phone,
-            code,
-            message,
-            signal: controller.signal,
-          });
+    const attemptErrors: string[] = [];
+    let deliveredProvider: 'fonnte' | 'meta' | null = null;
 
-      if (!result.ok) {
-        sendJson(res, 502, {
-          code: 'WHATSAPP_SEND_FAILED',
-          error: result.error || 'Gagal mengirim kode OTP ke WhatsApp.',
+    if (hasFonnte) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8_000);
+      try {
+        const result = await sendViaFonnte({
+          token: fonnteToken,
+          phone,
+          message,
+          signal: controller.signal,
         });
-        return;
+        if (result.ok) {
+          deliveredProvider = 'fonnte';
+        } else {
+          attemptErrors.push(`Fonnte: ${result.error || 'gagal mengirim'}`);
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.name === 'AbortError'
+            ? 'waktu habis (8 detik)'
+            : err instanceof Error
+              ? err.message
+              : 'gagal terhubung';
+        attemptErrors.push(`Fonnte: ${msg}`);
+      } finally {
+        clearTimeout(timeout);
       }
+    }
 
-      sendJson(res, 200, {
-        sent: true,
-        phone,
-        otpToken: token,
-        expiresAt,
-      });
-    } catch (err) {
-      const msg =
-        err instanceof Error && err.name === 'AbortError'
-          ? 'Waktu pengiriman kode OTP WhatsApp habis (10 detik). Coba lagi.'
-          : err instanceof Error
-            ? err.message
-            : 'Gagal menghubungi gateway WhatsApp.';
+    if (!deliveredProvider && hasMeta) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8_000);
+      try {
+        const result = await sendViaMetaCloud({
+          accessToken: metaToken,
+          phoneNumberId: metaPhoneId,
+          templateName: metaTemplate || undefined,
+          phone,
+          code,
+          message,
+          signal: controller.signal,
+        });
+        if (result.ok) {
+          deliveredProvider = 'meta';
+        } else {
+          attemptErrors.push(`Meta: ${result.error || 'gagal mengirim'}`);
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.name === 'AbortError'
+            ? 'waktu habis (8 detik)'
+            : err instanceof Error
+              ? err.message
+              : 'gagal terhubung';
+        attemptErrors.push(`Meta: ${msg}`);
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    if (!deliveredProvider) {
       sendJson(res, 502, {
         code: 'WHATSAPP_SEND_FAILED',
-        error: msg,
+        error:
+          attemptErrors.length > 0
+            ? `Gagal mengirim OTP WhatsApp (${attemptErrors.join(' | ')}).`
+            : 'Gagal mengirim kode OTP ke WhatsApp.',
       });
-    } finally {
-      clearTimeout(timeout);
+      return;
     }
+
+    sendJson(res, 200, {
+      sent: true,
+      phone,
+      provider: deliveredProvider,
+      otpToken: token,
+      expiresAt,
+    });
     return;
   }
 
