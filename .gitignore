@@ -1,8 +1,14 @@
 node_modules/
 build/
 dist/
+dev-dist/
 coverage/
+.playwright-cli/
 .DS_Store
 *.log
+*.apk
+*.aab
+android/local.properties
 .env*
 !.env.example
+
