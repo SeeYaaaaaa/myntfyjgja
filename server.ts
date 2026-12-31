@@ -8,6 +8,15 @@ import {
   normalizeDashboardDataUrl,
   validatePublicFetchUrl,
 } from './src/utils/urlSafety.ts';
+import {
+  buildOtpEmailHtml,
+  createSignedOtpToken,
+  generateSecureOtpCode,
+  isValidOtpCode,
+  isValidOtpEmail,
+  normalizeOtpEmail,
+  verifySignedOtpToken,
+} from './src/utils/otpToken.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -166,6 +175,16 @@ async function createServer() {
   const app = express();
   app.use(express.json({ limit: '64kb' }));
 
+  app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      service: 'MyNotify API',
+      otpConfigured: Boolean((process.env.RESEND_API_KEY || '').trim()),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   app.post('/api/dashboard-feed', async (req, res) => {
     const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
     if (!rawUrl) {
@@ -236,6 +255,115 @@ async function createServer() {
             : 'Gagal memuat data dari link.';
       res.status(502).json({ error: msg });
     }
+  });
+
+  app.post('/api/auth-otp', async (req, res) => {
+    const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+    const signingSecret = (process.env.OTP_SIGNING_SECRET || resendApiKey).trim();
+    const fromEmail = (process.env.OTP_FROM_EMAIL || 'MyNotify <onboarding@resend.dev>').trim();
+
+    if (!resendApiKey || !signingSecret) {
+      res.status(503).json({
+        code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+        error: 'Layanan pengiriman email OTP (RESEND_API_KEY) belum dikonfigurasi di server.',
+      });
+      return;
+    }
+
+    const action = typeof req.body?.action === 'string' ? req.body.action.trim().toLowerCase() : '';
+    const email = normalizeOtpEmail(typeof req.body?.email === 'string' ? req.body.email : '');
+    if (!isValidOtpEmail(email)) {
+      res.status(400).json({ error: 'Format alamat email tidak valid.' });
+      return;
+    }
+
+    if (action === 'send') {
+      const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : '';
+      const code = generateSecureOtpCode();
+      const { token, expiresAt } = createSignedOtpToken({
+        email,
+        code,
+        secret: signingSecret,
+      });
+
+      try {
+        const response = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [email],
+            subject: `Kode OTP MyNotify: ${code}`,
+            html: buildOtpEmailHtml({ name, code, expiresMinutes: 10 }),
+          }),
+        });
+
+        if (!response.ok) {
+          let detail = '';
+          try {
+            const errJson = (await response.json()) as { message?: string };
+            detail = errJson?.message || '';
+          } catch {
+            detail = '';
+          }
+          res.status(502).json({
+            code: 'EMAIL_SEND_FAILED',
+            error: detail
+              ? `Gagal mengirim email OTP: ${detail}`
+              : `Server email menolak pengiriman OTP (status ${response.status}).`,
+          });
+          return;
+        }
+
+        res.status(200).json({
+          sent: true,
+          otpToken: token,
+          expiresAt,
+        });
+      } catch (err) {
+        res.status(502).json({
+          code: 'EMAIL_SEND_FAILED',
+          error: err instanceof Error ? err.message : 'Gagal menghubungi server email OTP.',
+        });
+      }
+      return;
+    }
+
+    if (action === 'verify') {
+      const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+      const otpToken = typeof req.body?.otpToken === 'string' ? req.body.otpToken.trim() : '';
+
+      if (!isValidOtpCode(code)) {
+        res.status(400).json({ error: 'Masukkan 6 digit kode OTP yang valid.' });
+        return;
+      }
+
+      const verified = verifySignedOtpToken({
+        email,
+        code,
+        token: otpToken,
+        secret: signingSecret,
+      });
+
+      if (!verified.ok) {
+        const msg =
+          verified.reason === 'expired'
+            ? 'Kode OTP sudah kedaluwarsa. Silakan kirim ulang kode baru.'
+            : verified.reason === 'mismatch'
+              ? 'Kode OTP tidak cocok. Periksa kembali email Anda.'
+              : 'Token OTP tidak valid. Silakan kirim ulang kode baru.';
+        res.status(400).json({ error: msg, reason: verified.reason });
+        return;
+      }
+
+      res.status(200).json({ verified: true, email });
+      return;
+    }
+
+    res.status(400).json({ error: 'Aksi OTP tidak dikenal. Gunakan "send" atau "verify".' });
   });
 
   const isProd = process.env.NODE_ENV === 'production';

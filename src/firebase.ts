@@ -183,7 +183,7 @@ export function formatCloudAuthError(error: unknown): {
       cancelled: false,
       code,
       message:
-        'Metode login Email/Password (atau Google) belum diaktifkan di Firebase Console → Authentication → Sign-in method.',
+        'Provider Email/Password belum ditambahkan. Di Firebase Console → Authentication → Sign-in method, klik tombol biru "Add new provider" → pilih "Email/Password" → Enable → Save.',
     };
   }
   if (code === 'auth/email-already-in-use') {
