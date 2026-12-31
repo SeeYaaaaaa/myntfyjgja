@@ -1,15 +1,15 @@
 name: Build Android APK (Capacitor)
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       vercel_api_base_url:
         description: 'URL Vercel Anda (contoh: https://mynotify-jogja.vercel.app)'
         required: false
         default: ''
-  push:
-    branches:
-      - main
 
 jobs:
   build-android-apk:
@@ -23,6 +23,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm' # Menambahkan cache untuk mempercepat instalasi
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -33,13 +34,15 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: ''
+          # Menentukan paket SDK yang umum digunakan agar build lebih stabil
+          packages: 'platforms;android-34 build-tools;34.0.0'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci # Lebih disarankan daripada npm install untuk environment CI
 
       - name: Build web app (Vite)
         env:
+          # Diperbaiki: Menghapus backslash (\) di depan ${{
           VITE_API_BASE_URL: ${{ github.event.inputs.vercel_api_base_url || secrets.VITE_API_BASE_URL }}
         run: npm run build
 
